@@ -12,6 +12,12 @@ import {
   handleListRepos,
   handleSyncBridge,
 } from './routes/bridges.ts';
+import {
+  handleDashboardPage,
+  handleLandingPage,
+  handlePrivacyPage,
+  handleTermsPage,
+} from './routes/pages.ts';
 import { handleGithubWebhook } from './routes/webhooks-github.ts';
 import type { Env } from './types.ts';
 
@@ -79,9 +85,16 @@ export default {
     }
 
     if (method === 'GET' && pathname === '/') {
-      return new Response('DocBridge API ready.', {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      });
+      return handleLandingPage(request, env);
+    }
+    if (method === 'GET' && pathname === '/app') {
+      return handleDashboardPage(request, env);
+    }
+    if (method === 'GET' && pathname === '/privacy') {
+      return handlePrivacyPage();
+    }
+    if (method === 'GET' && pathname === '/terms') {
+      return handleTermsPage();
     }
 
     return notFound();
