@@ -513,12 +513,15 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
               '<thead><tr><th>Google Doc</th><th class="col-num">Files</th><th class="col-num">Size / 1.02M limit</th><th class="col-num">Updated</th><th></th></tr></thead>' +
               '<tbody>' +
                 docs.map(function (d) {
-                  var pct = Math.min(100, Math.round((Number(d.char_count || 0) / 1020000) * 100));
+                  var chars = Number(d.char_count || 0);
+                  var pct = Math.min(100, Math.round((chars / 1020000) * 100));
+                  var fillWidth = chars > 0 ? Math.max(pct, 3) : 0;
+                  var capTone = pct >= 90 ? ' err' : pct >= 75 ? ' warn' : '';
                   var docUrl = 'https://docs.google.com/document/d/' + encodeURIComponent(d.external_doc_id) + '/edit';
                   return '<tr>' +
                     '<td><a class="link" style="font-weight:500;" href="' + docUrl + '" target="_blank" rel="noreferrer">' + esc(d.title) + '</a></td>' +
                     '<td class="mono col-num">' + esc(d.file_count) + '</td>' +
-                    '<td class="mono col-num"><span class="cap-wrap"><span>' + esc(fmtChars(d.char_count)) + '</span><span class="cap-bar"><span class="cap-fill" style="width:' + pct + '%;"></span></span></span></td>' +
+                    '<td class="mono col-num"><span class="cap-wrap" title="' + esc(pct + '% of 1.02M Google Docs character limit') + '"><span>' + esc(fmtChars(chars)) + '</span><span class="cap-bar"><span class="cap-fill' + capTone + '" style="width:' + fillWidth + '%;"></span></span></span></td>' +
                     '<td class="muted col-num">' + esc(fmtTime(d.last_synced_at)) + '</td>' +
                     '<td style="text-align:right;"><a class="btn ghost sm" href="' + docUrl + '" target="_blank" rel="noreferrer">Open</a></td>' +
                   '</tr>';

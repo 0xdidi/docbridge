@@ -93,4 +93,5 @@ test('GET /app renders sidebar dashboard shell and modal for authenticated users
   assert.match(html, /data-view="connections"/);
   assert.match(html, /id="new-bridge-modal"/);
   assert.match(html, /data-theme-toggle/);
+  assert.match(html, /\.cap-fill\s*\{\s*display:\s*block;/);
 });
