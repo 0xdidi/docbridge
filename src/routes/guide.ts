@@ -333,6 +333,11 @@ export function handleGuidePage(env: Env): Response {
               <td><code>groups</code> array</td>
               <td>Define named Google Docs (for example <code>01 - Architecture</code>, <code>02 - API</code>) mapped to exact glob patterns.</td>
             </tr>
+            <tr>
+              <td><strong>Individual docs</strong></td>
+              <td><code>"combine": false</code> or <code>"groupBy": "file"</code></td>
+              <td>Creates one standalone native Google Doc per Markdown file instead of combining files together.</td>
+            </tr>
           </tbody>
         </table>
       </div>

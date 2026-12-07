@@ -234,6 +234,7 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
         <button class="tab-btn active" type="button" data-tab="zero">Zero config</button>
         <button class="tab-btn" type="button" data-tab="minimal">Minimal config</button>
         <button class="tab-btn" type="button" data-tab="groups">Custom groups</button>
+        <button class="tab-btn" type="button" data-tab="individual">Individual docs</button>
       </div>
 
       <div class="tab-panel active" id="tab-zero">
@@ -272,6 +273,16 @@ guides      &larr; guides/**/*.md</pre>
       "include": ["docs/api/**/*.md"]
     }
   ]
+}</pre>
+      </div>
+
+      <div class="tab-panel" id="tab-individual">
+        <p class="muted" style="margin-bottom: 10px;">Combining by folder is the default. Set <code>"combine": false</code> (or <code>"groupBy": "file"</code>) to upload each Markdown file as its own separate Google Doc:</p>
+        <pre style="margin-bottom: 0;">{
+  "version": 1,
+  "folderName": "My Project Docs",
+  "combine": false,
+  "exclude": ["docs/archive/**"]
 }</pre>
       </div>
     </section>

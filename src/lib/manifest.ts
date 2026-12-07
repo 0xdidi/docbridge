@@ -22,7 +22,8 @@ export const DEFAULT_AUTO_EXCLUDE = [
   'out/**',
 ];
 
-export type ManifestGroupBy = 'folder' | 'single';
+export type ManifestGroupBy = 'folder' | 'single' | 'file';
+export type ResolvedGroupMode = 'combined' | 'individual';
 
 export interface ManifestGroup {
   id: string;
@@ -36,6 +37,7 @@ export interface DocBridgeManifest {
   folderName?: string;
   include?: string[];
   exclude?: string[];
+  combine?: boolean;
   groupBy?: ManifestGroupBy;
   groups?: ManifestGroup[];
 }
@@ -44,6 +46,7 @@ export interface ResolvedGroup {
   id: string;
   title: string;
   files: string[];
+  mode?: ResolvedGroupMode;
 }
 
 export interface BundledFile {
@@ -85,8 +88,21 @@ export function parseManifest(raw: string): DocBridgeManifest {
   if (obj.exclude !== undefined && !isStringArray(obj.exclude)) {
     throw new Error('Manifest "exclude" must be an array of strings');
   }
-  if (obj.groupBy !== undefined && obj.groupBy !== 'folder' && obj.groupBy !== 'single') {
-    throw new Error('Manifest "groupBy" must be "folder" or "single"');
+  if (obj.combine !== undefined && typeof obj.combine !== 'boolean') {
+    throw new Error('Manifest "combine" must be a boolean');
+  }
+  if (
+    obj.groupBy !== undefined &&
+    obj.groupBy !== 'folder' &&
+    obj.groupBy !== 'single' &&
+    obj.groupBy !== 'file'
+  ) {
+    throw new Error('Manifest "groupBy" must be "folder", "single", or "file"');
+  }
+  if (obj.combine === false && (obj.groupBy === 'folder' || obj.groupBy === 'single')) {
+    throw new Error(
+      'Manifest cannot set "combine": false together with "groupBy": "folder" or "single"',
+    );
   }
 
   let groups: ManifestGroup[] | undefined;
@@ -131,6 +147,7 @@ export function parseManifest(raw: string): DocBridgeManifest {
     folderName: typeof obj.folderName === 'string' ? obj.folderName.trim() || undefined : undefined,
     include: obj.include,
     exclude: obj.exclude,
+    combine: obj.combine,
     groupBy: obj.groupBy,
     groups,
   };
@@ -233,11 +250,50 @@ function getAutoFilters(manifest: DocBridgeManifest): { include: string[]; exclu
   };
 }
 
+export function isIndividualMode(manifest: DocBridgeManifest): boolean {
+  return manifest.combine === false || (!manifest.groups && manifest.groupBy === 'file');
+}
+
+function individualGroupForPath(filePath: string): ResolvedGroup {
+  const withoutExt = filePath.replace(/\.(md|mdx)$/i, '');
+  const title = withoutExt.replace(/\//g, ' / ');
+  return {
+    id: `file:${filePath}`,
+    title,
+    files: [filePath],
+    mode: 'individual',
+  };
+}
+
 export function resolveGroups(
   manifest: DocBridgeManifest,
   repoPaths: string[],
 ): ResolvedGroup[] {
   const normalized = repoPaths.map(normalizePath).sort((a, b) => a.localeCompare(b));
+
+  if (isIndividualMode(manifest)) {
+    const matched = new Set<string>();
+    if (manifest.groups) {
+      const globalExclude = manifest.exclude ?? [];
+      for (const group of manifest.groups) {
+        for (const filePath of normalized) {
+          if (matchesAny(globalExclude, filePath)) continue;
+          if (matchesAny(group.exclude, filePath)) continue;
+          if (matchesAny(group.include, filePath)) {
+            matched.add(filePath);
+          }
+        }
+      }
+    } else {
+      const { include, exclude } = getAutoFilters(manifest);
+      for (const filePath of normalized) {
+        if (!matchesAny(exclude, filePath) && matchesAny(include, filePath)) {
+          matched.add(filePath);
+        }
+      }
+    }
+    return [...matched].sort((a, b) => a.localeCompare(b)).map(individualGroupForPath);
+  }
 
   if (manifest.groups) {
     const globalExclude = manifest.exclude ?? [];
@@ -306,6 +362,11 @@ export function findAffectedGroups(
     return resolved;
   }
 
+  if (isIndividualMode(manifest)) {
+    const changedSet = new Set(changed);
+    return resolved.filter((g) => g.files.some((f) => changedSet.has(f)));
+  }
+
   if (manifest.groups) {
     const globalExclude = manifest.exclude ?? [];
     const defs = manifest.groups;
@@ -372,7 +433,7 @@ export function demoteMarkdownHeadings(markdown: string, shift = 1): string {
 }
 
 export function bundleGroupMarkdown(
-  group: Pick<ResolvedGroup, 'id' | 'title'>,
+  group: Pick<ResolvedGroup, 'id' | 'title' | 'mode'>,
   files: BundledFile[],
   meta: {
     repo: string;
@@ -385,6 +446,31 @@ export function bundleGroupMarkdown(
   const shortSha = meta.commitSha ? meta.commitSha.slice(0, 7) : 'manual';
   const stamp = meta.syncedAt ?? new Date().toISOString();
   const total = files.length;
+
+  if (group.mode === 'individual') {
+    if (total === 0) {
+      lines.push(`Source: ${meta.repo} (${meta.branch} @ ${shortSha})`);
+      lines.push(`Synced: ${stamp}`);
+      lines.push('');
+      lines.push('No matching files in this bundle.');
+      return lines.join('\n');
+    }
+
+    const file = files[0];
+    const body = file.content.replace(/\r\n?/g, '\n').replace(/^\n+/, '').trimEnd() || '(Empty file)';
+    lines.push(`Source: ${meta.repo} (${meta.branch} @ ${shortSha}) · ${file.path}`);
+    lines.push(`Synced: ${stamp}`);
+    lines.push('');
+    lines.push(body);
+
+    const output = lines.join('\n');
+    if (output.length > GOOGLE_DOC_MAX_CHARS) {
+      throw new Error(
+        `Document "${group.id}" is ${output.length.toLocaleString()} chars, exceeding Google Docs limit (${GOOGLE_DOC_MAX_CHARS.toLocaleString()})`,
+      );
+    }
+    return output;
+  }
 
   lines.push(`# ${group.title}`);
   lines.push('');
