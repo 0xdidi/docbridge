@@ -33,11 +33,44 @@ function notFound(): Response {
   return new Response('Not found', { status: 404 });
 }
 
+// Public read-only routes that answer HEAD like GET, without a body.
+// Auth, dashboard, and API routes stay GET-only.
+const HEAD_PATHS = new Set([
+  '/',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/guide',
+  '/guides',
+  '/privacy',
+  '/terms',
+  '/favicon.svg',
+  '/icon.svg',
+  '/icon.png',
+  '/favicon.ico',
+  '/api/health',
+]);
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (request.method.toUpperCase() === 'HEAD') {
+      if (!HEAD_PATHS.has(pathname) && pathname !== GUIDE_PATH) {
+        return notFound();
+      }
+      const getResponse = await this.handleGet(request, env, ctx);
+      return new Response(null, {
+        status: getResponse.status,
+        headers: getResponse.headers,
+      });
+    }
+    return this.handleGet(request, env, ctx);
+  },
+
+  async handleGet(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
-    const method = request.method.toUpperCase();
+    const rawMethod = request.method.toUpperCase();
+    const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
 
     if (method === 'GET' && (pathname === '/favicon.svg' || pathname === '/icon.svg')) {
       return new Response(FAVICON_SVG, {
