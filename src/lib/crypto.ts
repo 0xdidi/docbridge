@@ -45,11 +45,37 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-async function importAesKey(base64Key: string, usage: 'encrypt' | 'decrypt'): Promise<CryptoKey> {
-  const raw = fromBase64(base64Key.trim());
-  if (raw.length !== 32) {
-    throw new Error('TOKEN_ENCRYPTION_KEY must be 32 bytes base64-encoded');
+async function resolveAesKeyBytes(input: string): Promise<Uint8Array> {
+  const rawKey = input.trim().replace(/^['"]|['"]$/g, '');
+  if (rawKey.length < 16) {
+    throw new Error('TOKEN_ENCRYPTION_KEY must be set (at least 16 characters, e.g. openssl rand -base64 32)');
   }
+
+  if (/^[0-9a-f]{64}$/i.test(rawKey)) {
+    const out = new Uint8Array(32);
+    for (let i = 0; i < 32; i++) {
+      out[i] = Number.parseInt(rawKey.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(rawKey)) {
+    try {
+      const decoded = fromBase64Url(rawKey.replace(/=+$/, ''));
+      if (decoded.length === 32) {
+        return decoded;
+      }
+    } catch {
+      // Fall back to SHA-256 derivation when string is not valid base64/base64url.
+    }
+  }
+
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(rawKey));
+  return new Uint8Array(digest);
+}
+
+async function importAesKey(rawInput: string, usage: 'encrypt' | 'decrypt'): Promise<CryptoKey> {
+  const raw = await resolveAesKeyBytes(rawInput);
   return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, [usage]);
 }
 
