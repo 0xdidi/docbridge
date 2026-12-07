@@ -157,7 +157,7 @@ export async function syncBridge(
     for (const group of batch) {
       const files = await source.readFilesBatch(group.files, bridge.branch);
       const bodyHash = await sha256Hex(
-        JSON.stringify(files.map((f) => [f.path, f.content])) +
+        JSON.stringify(files.map((f) => [f.path, f.content, f.lastUpdatedAt ?? null])) +
           `|${group.title}|${group.mode ?? 'combined'}|v${BUNDLE_FORMAT_VERSION}`,
       );
       const existing = byGroup.get(group.id);

@@ -1,5 +1,5 @@
 export const GOOGLE_DOC_MAX_CHARS = 1_020_000;
-export const BUNDLE_FORMAT_VERSION = 2;
+export const BUNDLE_FORMAT_VERSION = 3;
 export const DOCUMENT_BEGIN_PREFIX = '=== BEGIN DOCUMENT ';
 export const DOCUMENT_END_PREFIX = '=== END DOCUMENT ';
 
@@ -52,6 +52,22 @@ export interface ResolvedGroup {
 export interface BundledFile {
   path: string;
   content: string;
+  lastUpdatedAt?: string | null;
+}
+
+export function formatDateShort(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+export function formatDateUtc(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const s = d.toISOString();
+  return `${s.slice(0, 10)} ${s.slice(11, 16)} UTC`;
 }
 
 export function createDefaultManifest(folderName?: string): DocBridgeManifest {
@@ -458,7 +474,11 @@ export function bundleGroupMarkdown(
 
     const file = files[0];
     const body = file.content.replace(/\r\n?/g, '\n').replace(/^\n+/, '').trimEnd() || '(Empty file)';
+    const updatedUtc = formatDateUtc(file.lastUpdatedAt);
     lines.push(`Source: ${meta.repo} (${meta.branch} @ ${shortSha}) · ${file.path}`);
+    if (updatedUtc) {
+      lines.push(`Last updated: ${updatedUtc}`);
+    }
     lines.push(`Synced: ${stamp}`);
     lines.push('');
     lines.push(body);
@@ -487,7 +507,12 @@ export function bundleGroupMarkdown(
   lines.push('## Table of Contents');
   lines.push('');
   for (let i = 0; i < total; i++) {
-    lines.push(`${i + 1}. ${files[i].path}`);
+    const shortDate = formatDateShort(files[i].lastUpdatedAt);
+    lines.push(
+      shortDate
+        ? `${i + 1}. ${files[i].path} (updated ${shortDate})`
+        : `${i + 1}. ${files[i].path}`,
+    );
   }
   lines.push('');
 
@@ -496,12 +521,16 @@ export function bundleGroupMarkdown(
     const docNum = i + 1;
     const demotedBody = demoteMarkdownHeadings(file.content, 1).replace(/^\n+/, '').trimEnd();
     const body = demotedBody.length > 0 ? demotedBody : '(Empty file)';
+    const updatedUtc = formatDateUtc(file.lastUpdatedAt);
 
     lines.push(`${DOCUMENT_BEGIN_PREFIX}${docNum} OF ${total}: ${file.path} ===`);
     lines.push('');
     lines.push(`# Document ${docNum} of ${total}: ${file.path}`);
     lines.push('');
     lines.push(`Path: ${file.path}`);
+    if (updatedUtc) {
+      lines.push(`Last updated: ${updatedUtc}`);
+    }
     lines.push(`Repository: ${meta.repo} (${meta.branch} @ ${shortSha})`);
     lines.push(`Bundle: ${group.title} (${docNum} of ${total})`);
     lines.push('');
