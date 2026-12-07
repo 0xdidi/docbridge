@@ -15,6 +15,12 @@ import {
   handleSyncBridge,
 } from './routes/bridges.ts';
 import {
+  GUIDE_PATH,
+  handleGuidePage,
+  handleRobotsTxt,
+  handleSitemapXml,
+} from './routes/guide.ts';
+import {
   handleDashboardPage,
   handleLandingPage,
   handlePrivacyPage,
@@ -109,14 +115,26 @@ export default {
     if (method === 'GET' && pathname === '/') {
       return handleLandingPage(request, env);
     }
+    if (method === 'GET' && pathname === '/robots.txt') {
+      return handleRobotsTxt(env);
+    }
+    if (method === 'GET' && pathname === '/sitemap.xml') {
+      return handleSitemapXml(env);
+    }
+    if (method === 'GET' && pathname === GUIDE_PATH) {
+      return handleGuidePage(env);
+    }
+    if (method === 'GET' && (pathname === '/guide' || pathname === '/guides')) {
+      return Response.redirect(`${url.origin}${GUIDE_PATH}`, 301);
+    }
     if (method === 'GET' && pathname === '/app') {
       return handleDashboardPage(request, env);
     }
     if (method === 'GET' && pathname === '/privacy') {
-      return handlePrivacyPage();
+      return handlePrivacyPage(env);
     }
     if (method === 'GET' && pathname === '/terms') {
-      return handleTermsPage();
+      return handleTermsPage(env);
     }
 
     return notFound();
