@@ -121,10 +121,9 @@ export async function handleCreateBridge(request: Request, env: Env): Promise<Re
   const repoOwner = typeof body.repoOwner === 'string' ? body.repoOwner.trim() : '';
   const repoName = typeof body.repoName === 'string' ? body.repoName.trim() : '';
   const branch = typeof body.branch === 'string' && body.branch.trim() ? body.branch.trim() : 'main';
-  const manifestPath =
-    typeof body.manifestPath === 'string' && body.manifestPath.trim()
-      ? body.manifestPath.trim().replace(/^\/+/, '')
-      : '.docbridge.json';
+  const rawManifestPath = typeof body.manifestPath === 'string' ? body.manifestPath.trim().replace(/^\/+/, '') : '';
+  const manifestPath = rawManifestPath || '.docbridge.json';
+  const customManifestRequested = Boolean(rawManifestPath && rawManifestPath !== '.docbridge.json');
   const driveFolderName =
     typeof body.driveFolderName === 'string' && body.driveFolderName.trim()
       ? body.driveFolderName.trim()
@@ -143,7 +142,7 @@ export async function handleCreateBridge(request: Request, env: Env): Promise<Re
 
   const instToken = await createInstallationToken(env, installationId);
   const manifestText = await fetchFile(instToken, repoOwner, repoName, manifestPath, branch);
-  if (!manifestText) {
+  if (!manifestText && customManifestRequested) {
     return json(
       { error: `Manifest "${manifestPath}" was not found on ${repoOwner}/${repoName}@${branch}` },
       400,
@@ -151,13 +150,17 @@ export async function handleCreateBridge(request: Request, env: Env): Promise<Re
   }
 
   let folderName = driveFolderName;
-  try {
-    const manifest = parseManifest(manifestText);
-    if (!folderName) {
-      folderName = manifest.folderName ?? `${repoOwner}/${repoName}`;
+  if (manifestText) {
+    try {
+      const manifest = parseManifest(manifestText);
+      if (!folderName) {
+        folderName = manifest.folderName ?? `${repoOwner}/${repoName}`;
+      }
+    } catch (err) {
+      return json({ error: (err as Error).message }, 400);
     }
-  } catch (err) {
-    return json({ error: (err as Error).message }, 400);
+  } else if (!folderName) {
+    folderName = `${repoOwner}/${repoName} Docs`;
   }
 
   try {

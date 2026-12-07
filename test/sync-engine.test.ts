@@ -189,3 +189,68 @@ test('syncBridge chunks multi-group syncs and skips unchanged documents by hash'
   assert.equal(updates[3].id, 'doc-2');
   assert.match(updates[3].markdown, /Updated content/);
 });
+
+test('syncBridge works zero-config when .docbridge.json is absent', async () => {
+  const bridge: BridgeRow = {
+    id: 'bridge-zero',
+    user_id: 'user-1',
+    source_type: 'github',
+    target_type: 'google_docs',
+    github_installation_id: 99,
+    repo_owner: '0xdidi',
+    repo_name: 'demo',
+    branch: 'main',
+    manifest_path: '.docbridge.json',
+    drive_folder_id: null,
+    drive_folder_name: null,
+    last_synced_sha: null,
+    last_synced_at: null,
+    last_status: null,
+    last_error: null,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  };
+
+  const files: Record<string, string> = {
+    'README.md': '# Demo',
+    'docs/guide.md': '# Guide',
+    'node_modules/pkg/README.md': '# Ignore me',
+  };
+
+  const source: SourceConnector = {
+    kind: 'github',
+    async listPaths() {
+      return Object.keys(files);
+    },
+    async readFile() {
+      return null;
+    },
+    async readFilesBatch(paths) {
+      return paths.map((p) => ({ path: p, content: files[p] }));
+    },
+  };
+
+  const createdTitles: string[] = [];
+  const target: TargetConnector = {
+    kind: 'google_docs',
+    async ensureContainer(_name, existingId) {
+      return existingId ?? 'folder-zero';
+    },
+    async createDocument(title) {
+      createdTitles.push(title);
+      return { externalId: `doc-${createdTitles.length}`, title, folderId: 'folder-zero' };
+    },
+    async updateDocumentInPlace() {},
+  };
+
+  const res = await syncBridge(
+    { DB: createMockDb(bridge) } as Env,
+    'bridge-zero',
+    { trigger: 'manual', commitSha: 'abcdef1' },
+    { createSource: async () => source, createTarget: async () => target },
+  );
+
+  assert.equal(res.status, 'success');
+  assert.deepEqual(res.syncedGroups, ['root', 'docs']);
+  assert.deepEqual(createdTitles, ['Root Docs', 'docs']);
+});

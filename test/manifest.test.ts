@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   bundleGroupMarkdown,
+  createDefaultManifest,
   findAffectedGroups,
   GOOGLE_DOC_MAX_CHARS,
   matchGlob,
@@ -125,4 +126,67 @@ test('parseManifest rejects duplicate group ids and invalid version', () => {
       }),
     ),
   );
+});
+
+test('createDefaultManifest auto-groups markdown by top-level folder and skips noise dirs', () => {
+  const manifest = createDefaultManifest('Demo Docs');
+  const paths = [
+    'README.md',
+    'CHANGELOG.md',
+    'docs/intro.md',
+    'docs/sub/api.mdx',
+    'guides/start.md',
+    'node_modules/pkg/README.md',
+    '.github/ISSUE_TEMPLATE/bug.md',
+    'dist/README.md',
+    'src/index.ts',
+  ];
+
+  const groups = resolveGroups(manifest, paths);
+  assert.deepEqual(
+    groups.map((g) => ({ id: g.id, title: g.title, files: g.files })),
+    [
+      { id: 'root', title: 'Root Docs', files: ['CHANGELOG.md', 'README.md'] },
+      { id: 'docs', title: 'docs', files: ['docs/intro.md', 'docs/sub/api.mdx'] },
+      { id: 'guides', title: 'guides', files: ['guides/start.md'] },
+    ],
+  );
+
+  const affected = findAffectedGroups(manifest, paths, ['docs/intro.md', 'node_modules/pkg/README.md']);
+  assert.deepEqual(
+    affected.map((g) => g.id),
+    ['docs'],
+  );
+});
+
+test('minimal manifest without groups supports folder and single modes', () => {
+  const repoPaths = ['README.md', 'docs/a.md', 'docs/archive/old.md'];
+
+  const byFolder = parseManifest(
+    JSON.stringify({
+      include: ['README.md', 'docs/**/*.md'],
+      exclude: ['docs/archive/**'],
+    }),
+  );
+  assert.deepEqual(
+    resolveGroups(byFolder, repoPaths).map((g) => ({ id: g.id, files: g.files })),
+    [
+      { id: 'root', files: ['README.md'] },
+      { id: 'docs', files: ['docs/a.md'] },
+    ],
+  );
+
+  const single = parseManifest(
+    JSON.stringify({
+      folderName: 'All Project Docs',
+      include: ['README.md', 'docs/**/*.md'],
+      exclude: ['docs/archive/**'],
+      groupBy: 'single',
+    }),
+  );
+  assert.deepEqual(resolveGroups(single, repoPaths), [
+    { id: 'all-docs', title: 'All Project Docs', files: ['docs/a.md', 'README.md'] },
+  ]);
+  assert.equal(findAffectedGroups(single, repoPaths, ['docs/a.md']).length, 1);
+  assert.equal(findAffectedGroups(single, repoPaths, ['docs/archive/old.md']).length, 0);
 });
