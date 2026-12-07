@@ -1,7 +1,89 @@
+import { handleGithubCallback, handleGithubLogin, handleLogout } from './routes/auth-github.ts';
+import {
+  handleGoogleCallback,
+  handleGoogleConnect,
+  handleGoogleDisconnect,
+} from './routes/auth-google.ts';
+import {
+  handleCreateBridge,
+  handleDeleteBridge,
+  handleGetMe,
+  handleListBridges,
+  handleListRepos,
+  handleSyncBridge,
+} from './routes/bridges.ts';
+import { handleGithubWebhook } from './routes/webhooks-github.ts';
+import type { Env } from './types.ts';
+
+function notFound(): Response {
+  return new Response('Not found', { status: 404 });
+}
+
 export default {
-  async fetch(): Promise<Response> {
-    return new Response('DocBridge is being built.', {
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const method = request.method.toUpperCase();
+
+    if (method === 'GET' && pathname === '/api/health') {
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/auth/github') {
+      return handleGithubLogin(env);
+    }
+    if (method === 'GET' && pathname === '/api/auth/github/callback') {
+      return handleGithubCallback(request, env);
+    }
+    if (method === 'POST' && pathname === '/api/auth/logout') {
+      return handleLogout(env);
+    }
+
+    if (method === 'GET' && pathname === '/api/auth/google') {
+      return handleGoogleConnect(request, env);
+    }
+    if (method === 'GET' && pathname === '/api/auth/google/callback') {
+      return handleGoogleCallback(request, env);
+    }
+    if (method === 'POST' && pathname === '/api/auth/google/disconnect') {
+      return handleGoogleDisconnect(request, env);
+    }
+
+    if (method === 'GET' && pathname === '/api/me') {
+      return handleGetMe(request, env);
+    }
+    if (method === 'GET' && pathname === '/api/repos') {
+      return handleListRepos(request, env);
+    }
+    if (method === 'GET' && pathname === '/api/bridges') {
+      return handleListBridges(request, env);
+    }
+    if (method === 'POST' && pathname === '/api/bridges') {
+      return handleCreateBridge(request, env);
+    }
+
+    const syncMatch = /^\/api\/bridges\/([^/]+)\/sync$/.exec(pathname);
+    if (method === 'POST' && syncMatch) {
+      return handleSyncBridge(request, env, decodeURIComponent(syncMatch[1]));
+    }
+
+    const bridgeMatch = /^\/api\/bridges\/([^/]+)$/.exec(pathname);
+    if (method === 'DELETE' && bridgeMatch) {
+      return handleDeleteBridge(request, env, decodeURIComponent(bridgeMatch[1]));
+    }
+
+    if (method === 'POST' && pathname === '/api/webhooks/github') {
+      return handleGithubWebhook(request, env, ctx);
+    }
+
+    if (method === 'GET' && pathname === '/') {
+      return new Response('DocBridge API ready.', {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+
+    return notFound();
   },
 };
