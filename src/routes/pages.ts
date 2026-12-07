@@ -120,10 +120,10 @@ export function layout(
   const seoHead = buildSeoHead(title, seo);
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>${escapeHtml(title)}</title>
   ${seoHead}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -136,12 +136,11 @@ export function layout(
   <div class="site-wrap">
     <header class="site-header">
       <a class="brand" href="/">${LOGO_MARK_SVG}<span>DocBridge</span></a>
-      <nav class="site-nav" aria-label="Primary">
-        <a href="${GUIDE_PATH}">Guide</a>
-        <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">GitHub</a>
-        <a href="/privacy">Privacy</a>
-      </nav>
       <div class="nav-actions">
+        <nav class="site-nav" aria-label="Primary">
+          <a href="${GUIDE_PATH}">Guide</a>
+          <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">GitHub</a>
+        </nav>
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch theme">${THEME_TOGGLE_ICON}</button>
         <a class="btn sm secondary" href="/app">Dashboard</a>
       </div>
@@ -150,10 +149,10 @@ export function layout(
     <footer class="site-footer">
       <span>DocBridge — MIT Open Source</span>
       <div class="footer-links">
-        <a href="${GUIDE_PATH}">Setup Guide</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Service</a>
-        <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">Source on GitHub</a>
+        <a href="${GUIDE_PATH}">Setup guide</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">GitHub</a>
       </div>
     </footer>
   </div>
@@ -170,78 +169,66 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
   const ctaLabel = userId ? 'Open dashboard' : 'Sign in with GitHub';
 
   const body = `
-    <section class="hero">
-      <div class="eyebrow"><span class="dot ok"></span><span>Open source · MIT · Zero config</span></div>
-      <h1>GitHub Markdown to native Google Docs, on every push.</h1>
-      <p class="lead">
-        DocBridge mirrors Markdown documentation from GitHub into native Google Docs inside Google
-        Drive — updating each Doc in place via <code>documents.batchUpdate</code> so NotebookLM
-        and Gemini Drive links never break.
-      </p>
-      <div class="row" style="margin-top: 24px;">
-        <a class="btn" href="${ctaHref}">${ctaLabel}</a>
-        <a class="btn secondary" href="${GUIDE_PATH}">Read setup guide</a>
-        <a class="btn ghost" href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">View on GitHub &rarr;</a>
+    <section class="hero-grid">
+      <h1 class="hero-title">GitHub Markdown to native Google Docs, on every push.</h1>
+      <div class="hero-aside">
+        <p class="lead">
+          DocBridge turns Markdown files across a repository into native Google Docs inside Google
+          Drive, rewriting each Doc in place via <code>documents.batchUpdate</code> so NotebookLM
+          and Gemini links stay attached.
+        </p>
+        <div class="row">
+          <a class="btn" href="${ctaHref}">${ctaLabel}</a>
+          <a class="btn secondary" href="${GUIDE_PATH}">Read guide</a>
+          <a class="btn ghost" href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">Source &rarr;</a>
+        </div>
       </div>
     </section>
 
-    <div class="preview-frame" aria-label="How DocBridge syncs repositories to Google Docs">
-      <div class="preview-bar">
-        <span class="mono muted">0xdidi/noteboxd &middot; main</span>
-        <span class="badge ok"><span class="dot ok"></span><span>Auto-sync on push</span></span>
+    <div class="ledger" aria-label="Sync architecture summary">
+      <div class="ledger-row">
+        <span class="ledger-key">Source</span>
+        <span class="ledger-val">Reads <code>**/*.md</code> and <code>**/*.mdx</code> from authorized repositories (zero config by default, or filtered with <code>.docbridge.json</code>).</span>
+        <span class="badge">Read-only</span>
       </div>
-      <div class="preview-grid">
-        <div class="preview-pane">
-          <div class="pane-label">GitHub Repository</div>
-          <div class="tree-row"><span>README.md</span><span class="muted">1.8 KB</span></div>
-          <div class="tree-row active"><span>docs/architecture.md</span><span class="badge">push</span></div>
-          <div class="tree-row"><span>docs/api.md</span><span class="muted">6.4 KB</span></div>
-          <div class="tree-row"><span>.docbridge.json</span><span class="muted">optional</span></div>
-        </div>
-        <div class="preview-pane">
-          <div class="pane-label">Google Drive &middot; Updated in place</div>
-          <div class="doc-row">
-            <div>
-              <div class="doc-title">01 - Architecture</div>
-              <div class="muted" style="font-size:12px;">2 docs bundled &middot; clean page breaks &middot; NotebookLM ready</div>
-            </div>
-            <span class="badge ok"><span class="dot ok"></span><span>Synced</span></span>
-          </div>
-          <div class="doc-row">
-            <div>
-              <div class="doc-title">02 - API Reference</div>
-              <div class="muted" style="font-size:12px;">1 doc bundled &middot; drive.file scope only</div>
-            </div>
-            <span class="badge ok"><span class="dot ok"></span><span>Synced</span></span>
-          </div>
-        </div>
+      <div class="ledger-row">
+        <span class="ledger-key">Trigger</span>
+        <span class="ledger-val">Runs an initial sync when bridged, then listens for GitHub <code>push</code> webhooks and skips unchanged groups by SHA-256 hash.</span>
+        <span class="badge ok"><span class="dot ok"></span><span>Auto-sync</span></span>
+      </div>
+      <div class="ledger-row">
+        <span class="ledger-key">Google Drive</span>
+        <span class="ledger-val">Creates native Google Docs inside one folder using only <code>drive.file</code> scope — unrelated Drive files stay inaccessible.</span>
+        <span class="badge">drive.file</span>
+      </div>
+      <div class="ledger-row">
+        <span class="ledger-key">Combined docs</span>
+        <span class="ledger-val">Splits bundled files with explicit begin/end markers, native page breaks, a numbered table of contents, and shifted inner headings.</span>
+        <span class="badge ok"><span class="dot ok"></span><span>Stable IDs</span></span>
       </div>
     </div>
 
-    <div class="bento-grid">
-      <div class="bento-card">
-        <div class="step-num">01 / ZERO CONFIG</div>
-        <h3>Works without setup</h3>
-        <p>Omit <code>.docbridge.json</code> to auto-group Markdown files by top-level folder, or add globs when you want custom bundles.</p>
+    <section class="spec-list" aria-label="Core behavior">
+      <div class="spec-row">
+        <h2 class="spec-title">Zero config or explicit groups</h2>
+        <p class="spec-desc">Omit <code>.docbridge.json</code> to bundle docs automatically by top-level directory, or commit a short manifest to filter globs, merge everything into one Doc, or define named groups under Google Docs’ 1.02M-character limit.</p>
       </div>
-      <div class="bento-card">
-        <div class="step-num">02 / LEAST PRIVILEGE</div>
-        <h3>Minimal Drive scope</h3>
-        <p>Uses Google’s <code>drive.file</code> scope only — DocBridge never reads or touches existing files in your Google Drive.</p>
+      <div class="spec-row">
+        <h2 class="spec-title">Least-privilege Drive access</h2>
+        <p class="spec-desc">DocBridge requests only Google’s <code>drive.file</code> permission. It can inspect and edit only the Drive folder and Google Docs it created, with OAuth tokens encrypted at rest via AES-256-GCM.</p>
       </div>
-      <div class="bento-card">
-        <div class="step-num">03 / IN-PLACE SYNC</div>
-        <h3>Stable Doc IDs</h3>
-        <p>Rewrites Docs in place with page-broken document delimiters so bookmarks and NotebookLM citations survive every commit.</p>
+      <div class="spec-row">
+        <h2 class="spec-title">Built for NotebookLM &amp; Gemini</h2>
+        <p class="spec-desc">Attach the generated Google Docs to NotebookLM or Gemini once. Because every push edits those same Document IDs in place, you never need to re-upload files or rebuild citations.</p>
       </div>
-    </div>
+    </section>
 
-    <section class="card" style="margin-bottom: 24px;">
-      <div class="row between" style="margin-bottom: 8px;">
-        <h2 style="margin: 0; font-size: 17px;">Configuration options</h2>
+    <section class="section-ruled">
+      <div class="row between" style="margin-bottom: 10px;">
+        <h2 style="margin: 0;">Optional configuration</h2>
         <span class="muted mono" style="font-size: 12px;">.docbridge.json</span>
       </div>
-      <p class="muted" style="margin-bottom: 14px;">Start with zero config, or commit a manifest to filter paths and control how files bundle into Google Docs.</p>
+      <p class="muted" style="margin-bottom: 14px;">Start with no config file, filter paths with <code>include</code>/<code>exclude</code>, or specify custom groups.</p>
 
       <div class="tabs" role="tablist" aria-label="Configuration modes">
         <button class="tab-btn active" type="button" data-tab="zero">Zero config</button>
@@ -250,14 +237,14 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
       </div>
 
       <div class="tab-panel active" id="tab-zero">
-        <p class="muted" style="margin-bottom: 10px;">No file needed. When <code>.docbridge.json</code> is absent, DocBridge discovers all <code>**/*.md</code> and <code>**/*.mdx</code> files (skipping <code>node_modules</code>, <code>.git</code>, <code>dist</code>, <code>build</code>) and creates one Google Doc per top-level directory.</p>
+        <p class="muted" style="margin-bottom: 10px;">When <code>.docbridge.json</code> is absent, DocBridge skips build and dependency folders (<code>node_modules</code>, <code>.git</code>, <code>dist</code>, <code>build</code>) and creates one Google Doc per top-level directory:</p>
         <pre style="margin-bottom: 0;">Root Docs   &larr; README.md, CHANGELOG.md
 docs        &larr; docs/**/*.md
 guides      &larr; guides/**/*.md</pre>
       </div>
 
       <div class="tab-panel" id="tab-minimal">
-        <p class="muted" style="margin-bottom: 10px;">Filter paths or combine everything into one Google Doc using <code>"groupBy": "single"</code> without defining <code>groups</code>:</p>
+        <p class="muted" style="margin-bottom: 10px;">Filter paths or combine every matched file into one Doc via <code>"groupBy": "single"</code> without a <code>groups</code> array:</p>
         <pre style="margin-bottom: 0;">{
   "version": 1,
   "folderName": "My Project Docs",
@@ -268,7 +255,7 @@ guides      &larr; guides/**/*.md</pre>
       </div>
 
       <div class="tab-panel" id="tab-groups">
-        <p class="muted" style="margin-bottom: 10px;">Define focused bundles mapped to named Google Docs to stay clear of NotebookLM and Google Docs size limits:</p>
+        <p class="muted" style="margin-bottom: 10px;">Map exact glob patterns to named Google Docs when organizing larger repositories:</p>
         <pre style="margin-bottom: 0;">{
   "version": 1,
   "folderName": "My Project Docs",
@@ -289,10 +276,10 @@ guides      &larr; guides/**/*.md</pre>
       </div>
     </section>
 
-    <div class="card row between" style="margin-bottom: 0;">
+    <div class="cta-strip">
       <div>
-        <h3 style="margin: 0 0 4px;">Start syncing in under 5 minutes</h3>
-        <p class="muted" style="margin: 0;">Connect GitHub and Google Drive once, then attach the Docs to NotebookLM or Gemini.</p>
+        <h3 style="margin: 0 0 4px;">Connect a repository</h3>
+        <p class="muted" style="margin: 0;">Open-source MIT Worker on Cloudflare, or self-host from GitHub.</p>
       </div>
       <div class="row">
         <a class="btn secondary sm" href="${GUIDE_PATH}">Setup guide</a>
@@ -416,7 +403,7 @@ export function handleTermsPage(env?: Env): Response {
 
         <h2>3. Availability &amp; Warranty</h2>
         <p style="margin-bottom: 0;">
-          The hosted service at <code>docbridge.greatanthony.com</code> is provided "as is" without
+          The hosted service at <code>docbridge.greatanthony.com</code> is provided “as is” without
           warranties of any kind. Source code is publicly available under the MIT License for self-hosting.
         </p>
       </div>

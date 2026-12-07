@@ -33,14 +33,17 @@ function createMockUserDb(user: UserRow): D1Database {
   } as unknown as D1Database;
 }
 
-test('GET / renders minimal landing page with preview frame and config tabs', async () => {
+test('GET / renders minimal landing page with asymmetric hero, ledger, and config tabs', async () => {
   const env = { APP_URL, SESSION_SECRET } as Env;
   const res = await worker.fetch(new Request(`${APP_URL}/`), env, noopCtx);
   assert.equal(res.status, 200);
   const html = await res.text();
 
   assert.match(html, /data-theme-toggle/);
-  assert.match(html, /class="preview-frame"/);
+  assert.match(html, /class="hero-grid"/);
+  assert.match(html, /class="ledger"/);
+  assert.match(html, /class="spec-list"/);
+  assert.doesNotMatch(html, /class="preview-frame"/);
   assert.match(html, /data-tab="zero"/);
   assert.match(html, /data-tab="minimal"/);
   assert.match(html, /data-tab="groups"/);
@@ -83,6 +86,7 @@ test('GET /app renders sidebar dashboard shell and modal for authenticated users
 
   const html = await res.text();
   assert.match(html, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.match(html, /class="metrics-strip"/);
   assert.match(html, /data-view="bridges"/);
   assert.match(html, /data-view="activity"/);
   assert.match(html, /data-view="connections"/);
