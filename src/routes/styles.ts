@@ -689,8 +689,10 @@ export const DASHBOARD_STYLES = `
 .docs-table tr:hover td { background: var(--surface-hover); }
 .col-num { text-align: right; font-variant-numeric: tabular-nums; }
 .cap-wrap { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.cap-bar { width: 52px; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
-.cap-fill { height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+.cap-bar { display: inline-block; width: 52px; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.cap-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+.cap-fill.warn { background: var(--warn); }
+.cap-fill.err { background: var(--err); }
 
 .empty-state {
   background: var(--surface-2);
