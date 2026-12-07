@@ -175,9 +175,9 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
   const body = `
     <h1>Keep NotebookLM and Gemini synced with your GitHub docs</h1>
     <p class="lead">
-      DocBridge watches your repository via a <code>.docbridge.json</code> manifest and updates
-      grouped native Google Docs in place on every push — keeping permanent Document IDs intact so
-      NotebookLM's Google Drive auto-sync never breaks.
+      DocBridge connects your GitHub repository to native Google Docs — automatically grouping
+      Markdown files by folder out of the box (or via an optional <code>.docbridge.json</code>) and
+      updating each Doc in place on every push so NotebookLM's Drive auto-sync never breaks.
     </p>
     <div class="row" style="margin: 22px 0 32px;">
       <a class="btn" href="${ctaHref}">${ctaLabel}</a>
@@ -186,8 +186,8 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
 
     <div class="grid">
       <div class="card">
-        <h3>1. Group with .docbridge.json</h3>
-        <p>Bundle dozens of Markdown files into clean topic docs that stay well under NotebookLM's source cap.</p>
+        <h3>1. Zero-config or custom groups</h3>
+        <p>Works with no config at all (auto-grouped by top-level folder), minimal include/exclude globs, or explicit bundles.</p>
       </div>
       <div class="card">
         <h3>2. Minimal Drive permissions</h3>
@@ -199,7 +199,8 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
       </div>
     </div>
 
-    <h2>Example .docbridge.json</h2>
+    <h2>Optional .docbridge.json</h2>
+    <p class="muted">No config file is required — omit <code>.docbridge.json</code> to auto-group Markdown files by folder, or add a manifest for custom globs and bundles:</p>
     <pre>{
   "version": 1,
   "folderName": "My Project Docs",
@@ -246,7 +247,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
     <div class="grid">
       <div class="card">
         <h3>GitHub App</h3>
-        <p class="muted">Grant read-only access to repositories containing a <code>.docbridge.json</code> file.</p>
+        <p class="muted">Grant read-only access to the repositories you want to sync (<code>.docbridge.json</code> is optional).</p>
         <a class="btn secondary" id="install-app-link" href="#">Install / manage GitHub App</a>
       </div>
       <div class="card">
@@ -271,8 +272,8 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
             <input id="branch-input" value="main" required />
           </div>
           <div>
-            <label for="manifest-input">Manifest path</label>
-            <input id="manifest-input" value=".docbridge.json" required />
+            <label for="manifest-input">Manifest path (optional)</label>
+            <input id="manifest-input" value=".docbridge.json" placeholder=".docbridge.json (auto-groups if absent)" />
           </div>
           <div>
             <label for="folder-input">Drive folder name (optional)</label>
@@ -394,7 +395,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
               '<button class="btn danger" data-del="' + esc(b.id) + '" type="button">Delete</button>' +
             '</div>' +
           '</div>' +
-          '<p class="muted" style="margin-top:6px;">Manifest: <code>' + esc(b.manifest_path) + '</code> · Auto-syncs on push to <code>' + esc(b.branch) + '</code>' +
+          '<p class="muted" style="margin-top:6px;">Manifest: <code>' + esc(b.manifest_path) + '</code> (auto if absent) · Auto-syncs on push to <code>' + esc(b.branch) + '</code>' +
             (b.last_synced_at ? ' · Last synced ' + esc(b.last_synced_at) : '') + '</p>' +
           errHtml +
           (docsHtml ? '<ul>' + docsHtml + '</ul>' : '<p class="muted" style="margin:0;">No synced Google Docs yet. Click Sync now to create them.</p>') +

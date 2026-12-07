@@ -15,6 +15,7 @@ import {
 } from '../lib/db.ts';
 import {
   bundleGroupMarkdown,
+  createDefaultManifest,
   findAffectedGroups,
   parseManifest,
   resolveGroups,
@@ -115,12 +116,14 @@ export async function syncBridge(
   const target = await createTarget(env, bridge.user_id);
 
   const manifestText = await source.readFile(bridge.manifest_path, bridge.branch);
-  if (!manifestText) {
-    throw new Error(`Manifest not found at ${bridge.manifest_path} on branch ${bridge.branch}`);
-  }
-  const manifest = parseManifest(manifestText);
+  const manifest = manifestText
+    ? parseManifest(manifestText)
+    : createDefaultManifest(`${bridge.repo_owner}/${bridge.repo_name} Docs`);
   const repoPaths = await source.listPaths(bridge.branch);
   const allGroups = resolveGroups(manifest, repoPaths);
+  if (allGroups.length === 0) {
+    throw new Error(`No Markdown files matched in ${bridge.repo_owner}/${bridge.repo_name}@${bridge.branch}`);
+  }
   const targetGroups = selectTargetGroups(allGroups, manifest, repoPaths, bridge, options);
 
   const maxGroups = options.maxGroupsPerRun ?? DEFAULT_MAX_GROUPS_PER_RUN;

@@ -1,5 +1,26 @@
 export const GOOGLE_DOC_MAX_CHARS = 1_020_000;
 
+export const DEFAULT_AUTO_INCLUDE = ['**/*.md', '**/*.mdx'];
+
+export const DEFAULT_AUTO_EXCLUDE = [
+  'node_modules/**',
+  '.git/**',
+  '.github/**',
+  'dist/**',
+  'build/**',
+  '.next/**',
+  '.nuxt/**',
+  '.svelte-kit/**',
+  '.wrangler/**',
+  '.vercel/**',
+  'coverage/**',
+  'vendor/**',
+  'target/**',
+  'out/**',
+];
+
+export type ManifestGroupBy = 'folder' | 'single';
+
 export interface ManifestGroup {
   id: string;
   title: string;
@@ -10,8 +31,10 @@ export interface ManifestGroup {
 export interface DocBridgeManifest {
   version: 1;
   folderName?: string;
+  include?: string[];
   exclude?: string[];
-  groups: ManifestGroup[];
+  groupBy?: ManifestGroupBy;
+  groups?: ManifestGroup[];
 }
 
 export interface ResolvedGroup {
@@ -25,6 +48,16 @@ export interface BundledFile {
   content: string;
 }
 
+export function createDefaultManifest(folderName?: string): DocBridgeManifest {
+  return {
+    version: 1,
+    folderName: folderName?.trim() || undefined,
+    include: [...DEFAULT_AUTO_INCLUDE],
+    exclude: [...DEFAULT_AUTO_EXCLUDE],
+    groupBy: 'folder',
+  };
+}
+
 export function parseManifest(raw: string): DocBridgeManifest {
   let parsed: unknown;
   try {
@@ -33,57 +66,69 @@ export function parseManifest(raw: string): DocBridgeManifest {
     throw new Error(`Invalid JSON in manifest: ${(err as Error).message}`);
   }
 
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Manifest must be a JSON object');
   }
   const obj = parsed as Record<string, unknown>;
-  if (obj.version !== 1) {
+  if (obj.version !== undefined && obj.version !== 1) {
     throw new Error('Manifest "version" must be 1');
   }
   if (obj.folderName !== undefined && typeof obj.folderName !== 'string') {
     throw new Error('Manifest "folderName" must be a string');
   }
+  if (obj.include !== undefined && (!isStringArray(obj.include) || obj.include.length === 0)) {
+    throw new Error('Manifest "include" must be a non-empty array of strings');
+  }
   if (obj.exclude !== undefined && !isStringArray(obj.exclude)) {
     throw new Error('Manifest "exclude" must be an array of strings');
   }
-  if (!Array.isArray(obj.groups) || obj.groups.length === 0) {
-    throw new Error('Manifest "groups" must be a non-empty array');
+  if (obj.groupBy !== undefined && obj.groupBy !== 'folder' && obj.groupBy !== 'single') {
+    throw new Error('Manifest "groupBy" must be "folder" or "single"');
   }
 
-  const seenIds = new Set<string>();
-  const groups: ManifestGroup[] = obj.groups.map((item, idx) => {
-    if (!item || typeof item !== 'object') {
-      throw new Error(`groups[${idx}] must be an object`);
+  let groups: ManifestGroup[] | undefined;
+  if (obj.groups !== undefined) {
+    if (!Array.isArray(obj.groups) || obj.groups.length === 0) {
+      throw new Error('Manifest "groups" must be a non-empty array when provided');
     }
-    const g = item as Record<string, unknown>;
-    if (typeof g.id !== 'string' || !g.id.trim()) {
-      throw new Error(`groups[${idx}].id must be a non-empty string`);
-    }
-    if (seenIds.has(g.id)) {
-      throw new Error(`Duplicate group id "${g.id}"`);
-    }
-    seenIds.add(g.id);
-    if (typeof g.title !== 'string' || !g.title.trim()) {
-      throw new Error(`groups[${idx}].title must be a non-empty string`);
-    }
-    if (!isStringArray(g.include) || g.include.length === 0) {
-      throw new Error(`groups[${idx}].include must be a non-empty string array`);
-    }
-    if (g.exclude !== undefined && !isStringArray(g.exclude)) {
-      throw new Error(`groups[${idx}].exclude must be an array of strings`);
-    }
-    return {
-      id: g.id.trim(),
-      title: g.title.trim(),
-      include: g.include,
-      exclude: g.exclude,
-    };
-  });
+
+    const seenIds = new Set<string>();
+    groups = obj.groups.map((item, idx) => {
+      if (!item || typeof item !== 'object') {
+        throw new Error(`groups[${idx}] must be an object`);
+      }
+      const g = item as Record<string, unknown>;
+      if (typeof g.id !== 'string' || !g.id.trim()) {
+        throw new Error(`groups[${idx}].id must be a non-empty string`);
+      }
+      if (seenIds.has(g.id)) {
+        throw new Error(`Duplicate group id "${g.id}"`);
+      }
+      seenIds.add(g.id);
+      if (typeof g.title !== 'string' || !g.title.trim()) {
+        throw new Error(`groups[${idx}].title must be a non-empty string`);
+      }
+      if (!isStringArray(g.include) || g.include.length === 0) {
+        throw new Error(`groups[${idx}].include must be a non-empty string array`);
+      }
+      if (g.exclude !== undefined && !isStringArray(g.exclude)) {
+        throw new Error(`groups[${idx}].exclude must be an array of strings`);
+      }
+      return {
+        id: g.id.trim(),
+        title: g.title.trim(),
+        include: g.include,
+        exclude: g.exclude,
+      };
+    });
+  }
 
   return {
     version: 1,
-    folderName: obj.folderName?.trim() || undefined,
+    folderName: typeof obj.folderName === 'string' ? obj.folderName.trim() || undefined : undefined,
+    include: obj.include,
     exclude: obj.exclude,
+    groupBy: obj.groupBy,
     groups,
   };
 }
@@ -164,27 +209,83 @@ function matchesAny(patterns: string[] | undefined, filePath: string): boolean {
   return patterns.some((p) => matchGlob(p, filePath));
 }
 
+function bucketForPath(filePath: string): { id: string; title: string } {
+  const slash = filePath.indexOf('/');
+  if (slash === -1) {
+    return { id: 'root', title: 'Root Docs' };
+  }
+  const topDir = filePath.slice(0, slash);
+  const slug = topDir
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const id = !slug || slug === 'root' ? `dir-${slug || 'docs'}` : slug;
+  return { id, title: topDir };
+}
+
+function getAutoFilters(manifest: DocBridgeManifest): { include: string[]; exclude: string[] } {
+  return {
+    include: manifest.include ?? DEFAULT_AUTO_INCLUDE,
+    exclude: [...DEFAULT_AUTO_EXCLUDE, ...(manifest.exclude ?? [])],
+  };
+}
+
 export function resolveGroups(
   manifest: DocBridgeManifest,
   repoPaths: string[],
 ): ResolvedGroup[] {
   const normalized = repoPaths.map(normalizePath).sort((a, b) => a.localeCompare(b));
-  const globalExclude = manifest.exclude ?? [];
 
-  return manifest.groups.map((group) => {
-    const matched: string[] = [];
-    for (const filePath of normalized) {
-      if (matchesAny(globalExclude, filePath)) continue;
-      if (matchesAny(group.exclude, filePath)) continue;
-      if (matchesAny(group.include, filePath)) {
-        matched.push(filePath);
+  if (manifest.groups) {
+    const globalExclude = manifest.exclude ?? [];
+    return manifest.groups.map((group) => {
+      const matched: string[] = [];
+      for (const filePath of normalized) {
+        if (matchesAny(globalExclude, filePath)) continue;
+        if (matchesAny(group.exclude, filePath)) continue;
+        if (matchesAny(group.include, filePath)) {
+          matched.push(filePath);
+        }
       }
+      return {
+        id: group.id,
+        title: group.title,
+        files: matched,
+      };
+    });
+  }
+
+  const { include, exclude } = getAutoFilters(manifest);
+  const matched = normalized.filter(
+    (filePath) => !matchesAny(exclude, filePath) && matchesAny(include, filePath),
+  );
+  if (matched.length === 0) return [];
+
+  if ((manifest.groupBy ?? 'folder') === 'single') {
+    return [
+      {
+        id: 'all-docs',
+        title: manifest.folderName || 'Documentation',
+        files: matched,
+      },
+    ];
+  }
+
+  const buckets = new Map<string, ResolvedGroup>();
+  for (const filePath of matched) {
+    const bucket = bucketForPath(filePath);
+    let existing = buckets.get(bucket.id);
+    if (!existing) {
+      existing = { id: bucket.id, title: bucket.title, files: [] };
+      buckets.set(bucket.id, existing);
     }
-    return {
-      id: group.id,
-      title: group.title,
-      files: matched,
-    };
+    existing.files.push(filePath);
+  }
+
+  return [...buckets.values()].sort((a, b) => {
+    if (a.id === 'root') return -1;
+    if (b.id === 'root') return 1;
+    return a.id.localeCompare(b.id);
   });
 }
 
@@ -202,16 +303,32 @@ export function findAffectedGroups(
     return resolved;
   }
 
-  const globalExclude = manifest.exclude ?? [];
-  return resolved.filter((group, idx) => {
-    const def = manifest.groups[idx];
-    return changed.some(
-      (p) =>
-        !matchesAny(globalExclude, p) &&
-        !matchesAny(def.exclude, p) &&
-        matchesAny(def.include, p),
-    );
-  });
+  if (manifest.groups) {
+    const globalExclude = manifest.exclude ?? [];
+    const defs = manifest.groups;
+    return resolved.filter((_group, idx) => {
+      const def = defs[idx];
+      return changed.some(
+        (p) =>
+          !matchesAny(globalExclude, p) &&
+          !matchesAny(def.exclude, p) &&
+          matchesAny(def.include, p),
+      );
+    });
+  }
+
+  const { include, exclude } = getAutoFilters(manifest);
+  const relevantChanged = changed.filter(
+    (p) => !matchesAny(exclude, p) && matchesAny(include, p),
+  );
+  if (relevantChanged.length === 0) return [];
+
+  if ((manifest.groupBy ?? 'folder') === 'single') {
+    return resolved;
+  }
+
+  const impactedIds = new Set(relevantChanged.map((p) => bucketForPath(p).id));
+  return resolved.filter((g) => impactedIds.has(g.id));
 }
 
 export function bundleGroupMarkdown(

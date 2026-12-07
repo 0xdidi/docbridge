@@ -2,18 +2,40 @@
 
 Bridge GitHub Markdown documentation to native Google Docs for Google Drive, NotebookLM and Gemini.
 
-DocBridge watches repositories through a `.docbridge.json` manifest and keeps matching Google Docs in sync on every push, updating each Doc in place via the Google Docs API so permanent Document IDs and NotebookLM Drive links never break.
+DocBridge watches GitHub repositories (zero-config by default, or configured with an optional `.docbridge.json` manifest) and keeps matching Google Docs in sync on every push, updating each Doc in place via the Google Docs API so permanent Document IDs and NotebookLM Drive links never break.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/0xdidi/docbridge)
 
 ## How it works
 
-1. Add a `.docbridge.json` manifest to your repository defining how Markdown files should be bundled into topic documents.
-2. Connect GitHub (read-only Contents & Metadata) and Google Drive (`drive.file` scope only — DocBridge only touches the folder and Docs it creates).
-3. On initial sync or any `push`, DocBridge bundles changed groups and updates the corresponding Google Docs in place using `documents.batchUpdate`.
+1. Connect GitHub (read-only Contents & Metadata) and Google Drive (`drive.file` scope only — DocBridge only touches the folder and Docs it creates).
+2. Pick a repository — no `.docbridge.json` is required (DocBridge auto-groups Markdown files by top-level folder, or uses your `.docbridge.json` if present).
+3. On initial creation and every subsequent `push`, DocBridge bundles changed groups and updates the corresponding Google Docs in place using `documents.batchUpdate`.
 4. Attach those Google Docs to NotebookLM or Gemini once — updates flow through automatically.
 
-## Manifest format (`.docbridge.json`)
+## Configuration levels (`.docbridge.json` is optional)
+
+### 1. Zero config (default)
+
+If `.docbridge.json` is absent, DocBridge discovers all `**/*.md` and `**/*.mdx` files (skipping `node_modules/**`, `.git/**`, `.github/**`, `dist/**`, `build/**`, `.next/**`, `vendor/**`, etc.) and groups them by top-level folder (`Root Docs`, `docs`, `guides`, ...).
+
+### 2. Minimal config (no `groups` array)
+
+Filter files or combine everything into a single doc without defining explicit groups:
+
+```json
+{
+  "version": 1,
+  "folderName": "My Project Docs",
+  "include": ["README.md", "docs/**/*.md"],
+  "exclude": ["docs/archive/**"],
+  "groupBy": "folder"
+}
+```
+
+- `groupBy` — `"folder"` (default, one Google Doc per top-level folder) or `"single"` (one combined Google Doc).
+
+### 3. Explicit groups
 
 ```json
 {
@@ -37,10 +59,10 @@ DocBridge watches repositories through a `.docbridge.json` manifest and keeps ma
 }
 ```
 
-- `version` — must be `1`.
+- `version` — optional, defaults to `1`.
 - `folderName` — optional Google Drive folder name created for this repository.
 - `exclude` — optional global glob exclusions (`*`, `?`, `**`).
-- `groups` — array of bundles (`id`, `title`, `include`, optional `exclude`). Keeping groups focused avoids hitting NotebookLM's source cap and Google Docs' 1.02M-character document limit.
+- `groups` — optional array of custom bundles (`id`, `title`, `include`, optional `exclude`). Keeping groups focused avoids hitting NotebookLM's source cap and Google Docs' 1.02M-character document limit.
 
 ## Architecture
 
