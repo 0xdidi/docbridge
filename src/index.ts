@@ -1,3 +1,4 @@
+import { FAVICON_SVG } from './lib/icon.ts';
 import { handleGithubCallback, handleGithubLogin, handleLogout } from './routes/auth-github.ts';
 import {
   handleGoogleCallback,
@@ -30,6 +31,18 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
     const method = request.method.toUpperCase();
+
+    if (method === 'GET' && pathname === '/favicon.svg') {
+      return new Response(FAVICON_SVG, {
+        headers: {
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      });
+    }
+    if (method === 'GET' && pathname === '/favicon.ico') {
+      return Response.redirect(`${url.origin}/favicon.svg`, 301);
+    }
 
     if (method === 'GET' && pathname === '/api/health') {
       return new Response(JSON.stringify({ ok: true }), {
