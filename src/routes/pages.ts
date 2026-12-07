@@ -3,20 +3,121 @@ import { LOGO_MARK_SVG } from '../lib/icon.ts';
 import { readSessionUserId } from '../lib/session.ts';
 import type { Env } from '../types.ts';
 
-function htmlResponse(body: string, status = 200): Response {
-  return new Response(body, {
-    status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
-  });
+export const GUIDE_PATH = '/guides/sync-github-docs-to-google-docs-drive-notebooklm';
+const DEFAULT_APP_URL = 'https://docbridge.greatanthony.com';
+
+export interface SeoMeta {
+  description?: string;
+  canonicalUrl?: string;
+  robots?: string;
+  ogType?: 'website' | 'article';
+  imageUrl?: string;
+  publishedTime?: string;
+  modifiedTime?: string;
+  jsonLd?: Record<string, unknown>[];
 }
 
-function layout(title: string, content: string, script = ''): string {
+export function normalizeAppUrl(appUrl?: string): string {
+  return (appUrl || DEFAULT_APP_URL).replace(/\/+$/, '');
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function htmlResponse(body: string, status = 200, cacheControl?: string): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'text/html; charset=utf-8',
+  };
+  if (cacheControl) {
+    headers['Cache-Control'] = cacheControl;
+  }
+  return new Response(body, { status, headers });
+}
+
+function buildSeoHead(title: string, seo?: SeoMeta): string {
+  const robots = seo?.robots ?? 'index, follow';
+  let imageUrl = seo?.imageUrl;
+  if (!imageUrl) {
+    if (seo?.canonicalUrl) {
+      try {
+        imageUrl = `${new URL(seo.canonicalUrl).origin}/icon.png`;
+      } catch {
+        imageUrl = `${DEFAULT_APP_URL}/icon.png`;
+      }
+    } else {
+      imageUrl = `${DEFAULT_APP_URL}/icon.png`;
+    }
+  }
+  const ogType = seo?.ogType ?? 'website';
+  const lines: string[] = [];
+
+  if (seo?.description) {
+    lines.push(`<meta name="description" content="${escapeHtml(seo.description)}" />`);
+  }
+  lines.push(`<meta name="robots" content="${escapeHtml(robots)}" />`);
+  if (seo?.canonicalUrl) {
+    lines.push(`<link rel="canonical" href="${escapeHtml(seo.canonicalUrl)}" />`);
+  }
+
+  lines.push(`<meta property="og:site_name" content="DocBridge" />`);
+  lines.push(`<meta property="og:type" content="${escapeHtml(ogType)}" />`);
+  lines.push(`<meta property="og:title" content="${escapeHtml(title)}" />`);
+  if (seo?.description) {
+    lines.push(`<meta property="og:description" content="${escapeHtml(seo.description)}" />`);
+  }
+  if (seo?.canonicalUrl) {
+    lines.push(`<meta property="og:url" content="${escapeHtml(seo.canonicalUrl)}" />`);
+  }
+  lines.push(`<meta property="og:image" content="${escapeHtml(imageUrl)}" />`);
+
+  if (ogType === 'article') {
+    if (seo?.publishedTime) {
+      lines.push(`<meta property="article:published_time" content="${escapeHtml(seo.publishedTime)}" />`);
+    }
+    if (seo?.modifiedTime) {
+      lines.push(`<meta property="article:modified_time" content="${escapeHtml(seo.modifiedTime)}" />`);
+    }
+  }
+
+  lines.push(`<meta name="twitter:card" content="summary" />`);
+  lines.push(`<meta name="twitter:title" content="${escapeHtml(title)}" />`);
+  if (seo?.description) {
+    lines.push(`<meta name="twitter:description" content="${escapeHtml(seo.description)}" />`);
+  }
+  lines.push(`<meta name="twitter:image" content="${escapeHtml(imageUrl)}" />`);
+
+  if (seo?.jsonLd) {
+    for (const item of seo.jsonLd) {
+      const json = JSON.stringify(item).replace(/<\//g, '<\\/');
+      lines.push(`<script type="application/ld+json">${json}</script>`);
+    }
+  }
+
+  return lines.join('\n  ');
+}
+
+export function layout(
+  title: string,
+  content: string,
+  options?: string | { script?: string; seo?: SeoMeta },
+): string {
+  const script = typeof options === 'string' ? options : (options?.script ?? '');
+  const seo = typeof options === 'string' ? undefined : options?.seo;
+  const seoHead = buildSeoHead(title, seo);
+
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
+  ${seoHead}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/icon.png" />
   <style>
@@ -129,8 +230,38 @@ function layout(title: string, content: string, script = ''): string {
     .badge.ok { background: #e6f4ea; color: var(--ok); }
     .badge.err { background: #fce8e6; color: var(--err); }
     .muted { color: var(--muted); font-size: 13px; }
-    ul { padding-left: 20px; color: var(--muted); }
+    ul, ol { padding-left: 20px; color: var(--muted); }
     li { margin-bottom: 6px; }
+    .meta-line { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin: 20px 0 28px;
+    }
+    .toc strong { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 8px; }
+    .toc ul { margin: 0; list-style: none; padding-left: 0; display: grid; gap: 6px; }
+    .toc li { margin: 0; }
+    .callout {
+      background: #f2f6fc;
+      border-left: 3px solid var(--accent);
+      padding: 14px 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 18px 0;
+      color: var(--ink);
+    }
+    .callout p { margin: 0; color: var(--ink); }
+    article h2 { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); }
+    article p, article li { color: #2b3137; }
+    .table-wrap { overflow-x: auto; margin: 14px 0 18px; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { background: #f4f6f8; font-weight: 600; color: var(--ink); }
+    .faq-item { border-bottom: 1px solid var(--line); padding: 14px 0; }
+    .faq-item:last-child { border-bottom: 0; padding-bottom: 0; }
+    .faq-item h3 { margin: 0 0 6px; }
+    .faq-item p { margin: 0; }
     footer {
       margin-top: 48px;
       padding-top: 20px;
@@ -148,6 +279,7 @@ function layout(title: string, content: string, script = ''): string {
     <header>
       <a class="brand" href="/">${LOGO_MARK_SVG}<span>DocBridge</span></a>
       <nav>
+        <a href="${GUIDE_PATH}">Guide</a>
         <a href="/app">Dashboard</a>
         <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">GitHub</a>
         <a href="/privacy">Privacy</a>
@@ -157,6 +289,7 @@ function layout(title: string, content: string, script = ''): string {
     ${content}
     <footer>
       <span>DocBridge — MIT Open Source</span>
+      <a href="${GUIDE_PATH}">Setup Guide</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms of Service</a>
       <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">Source on GitHub</a>
@@ -168,6 +301,7 @@ function layout(title: string, content: string, script = ''): string {
 }
 
 export async function handleLandingPage(request: Request, env: Env): Promise<Response> {
+  const baseUrl = normalizeAppUrl(env.APP_URL);
   const userId = await readSessionUserId(request, env.SESSION_SECRET);
   const ctaHref = userId ? '/app' : '/api/auth/github';
   const ctaLabel = userId ? 'Open dashboard' : 'Sign in with GitHub';
@@ -181,6 +315,7 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
     </p>
     <div class="row" style="margin: 22px 0 32px;">
       <a class="btn" href="${ctaHref}">${ctaLabel}</a>
+      <a class="btn secondary" href="${GUIDE_PATH}">Read the setup guide</a>
       <a class="btn secondary" href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">View repository</a>
     </div>
 
@@ -220,7 +355,35 @@ export async function handleLandingPage(request: Request, env: Env): Promise<Res
 }</pre>
   `;
 
-  return htmlResponse(layout('DocBridge — Sync GitHub Docs to Google Docs', body));
+  const description =
+    'Sync GitHub Markdown documentation to native Google Docs in Google Drive automatically on every push. Keep NotebookLM and Gemini sources up to date without breaking links.';
+
+  return htmlResponse(
+    layout('DocBridge — Sync GitHub Docs to Google Docs', body, {
+      seo: {
+        description,
+        canonicalUrl: `${baseUrl}/`,
+        ogType: 'website',
+        jsonLd: [
+          {
+            '@context': 'https://schema.org',
+            '@type': 'SoftwareApplication',
+            name: 'DocBridge',
+            description,
+            applicationCategory: 'DeveloperApplication',
+            operatingSystem: 'Web',
+            url: baseUrl,
+            license: 'https://opensource.org/licenses/MIT',
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+            },
+          },
+        ],
+      },
+    }),
+  );
 }
 
 export async function handleDashboardPage(request: Request, env: Env): Promise<Response> {
@@ -510,10 +673,18 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
     })();
   `;
 
-  return htmlResponse(layout('DocBridge — Dashboard', content, script));
+  return htmlResponse(
+    layout('DocBridge — Dashboard', content, {
+      script,
+      seo: {
+        robots: 'noindex, nofollow',
+      },
+    }),
+  );
 }
 
-export function handlePrivacyPage(): Response {
+export function handlePrivacyPage(env?: Env): Response {
+  const baseUrl = normalizeAppUrl(env?.APP_URL);
   const body = `
     <h1>Privacy Policy</h1>
     <p class="muted">Last updated: December 7, 2026</p>
@@ -545,10 +716,19 @@ export function handlePrivacyPage(): Response {
       </p>
     </div>
   `;
-  return htmlResponse(layout('DocBridge — Privacy Policy', body));
+  return htmlResponse(
+    layout('DocBridge — Privacy Policy', body, {
+      seo: {
+        description:
+          'DocBridge Privacy Policy covering read-only GitHub App access, minimal Google Drive drive.file scope, AES-256-GCM token encryption, and data deletion.',
+        canonicalUrl: `${baseUrl}/privacy`,
+      },
+    }),
+  );
 }
 
-export function handleTermsPage(): Response {
+export function handleTermsPage(env?: Env): Response {
+  const baseUrl = normalizeAppUrl(env?.APP_URL);
   const body = `
     <h1>Terms of Service</h1>
     <p class="muted">Last updated: December 7, 2026</p>
@@ -574,5 +754,13 @@ export function handleTermsPage(): Response {
       </p>
     </div>
   `;
-  return htmlResponse(layout('DocBridge — Terms of Service', body));
+  return htmlResponse(
+    layout('DocBridge — Terms of Service', body, {
+      seo: {
+        description:
+          'DocBridge Terms of Service for syncing GitHub Markdown repositories to native Google Docs under the MIT License.',
+        canonicalUrl: `${baseUrl}/terms`,
+      },
+    }),
+  );
 }

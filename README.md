@@ -13,6 +13,11 @@ DocBridge watches GitHub repositories (zero-config by default, or configured wit
 3. On initial creation and every subsequent `push`, DocBridge bundles changed groups and updates the corresponding Google Docs in place using `documents.batchUpdate`.
 4. Attach those Google Docs to NotebookLM or Gemini once — updates flow through automatically.
 
+## Guides
+
+- [How to sync GitHub docs to Google Docs, Google Drive, and NotebookLM (Gemini)](https://docbridge.greatanthony.com/guides/sync-github-docs-to-google-docs-drive-notebooklm)
+- [Quickstart walkthrough in this repository](docs/guide.md)
+
 ## Configuration levels (`.docbridge.json` is optional)
 
 ### 1. Zero config (default)
