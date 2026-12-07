@@ -24,10 +24,10 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
   }
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>DocBridge — Dashboard</title>
   <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -49,14 +49,14 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
               <span>Bridges</span>
             </span>
-            <span class="nav-count" id="nav-bridges-count">0</span>
+            <span class="nav-count tabular-nums" id="nav-bridges-count">0</span>
           </button>
           <button class="nav-item" type="button" data-view="activity">
             <span class="nav-item-main">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
               <span>Activity</span>
             </span>
-            <span class="nav-count" id="nav-runs-count">0</span>
+            <span class="nav-count tabular-nums" id="nav-runs-count">0</span>
           </button>
           <button class="nav-item" type="button" data-view="connections">
             <span class="nav-item-main">
@@ -71,21 +71,21 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
         <div class="conn-strip">
           <div class="conn-pill">
             <span>GitHub App</span>
-            <span class="badge" id="side-github-badge"><span class="dot"></span><span>...</span></span>
+            <span class="badge" id="side-github-badge"><span class="dot"></span><span>…</span></span>
           </div>
           <div class="conn-pill">
             <span>Google Drive</span>
-            <span class="badge" id="side-google-badge"><span class="dot"></span><span>...</span></span>
+            <span class="badge" id="side-google-badge"><span class="dot"></span><span>…</span></span>
           </div>
         </div>
         <div class="row between" style="padding: 0 4px;">
           <a class="muted" href="${GUIDE_PATH}">Setup guide</a>
           <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch theme">${THEME_TOGGLE_ICON}</button>
         </div>
-        <div class="user-card">
+        <div class="user-row">
           <div class="user-info">
             <span id="avatar-slot"></span>
-            <span class="user-login" id="identity-line">@...</span>
+            <span class="user-login" id="identity-line">@…</span>
           </div>
           <button class="btn ghost sm" id="logout-btn" type="button" title="Sign out">Sign out</button>
         </div>
@@ -107,25 +107,25 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
         <div id="setup-banner" class="setup-banner" style="display:none;"></div>
 
         <section id="view-bridges" class="view-panel active">
-          <div class="stats-row">
-            <div class="stat-card">
+          <div class="metrics-strip">
+            <div class="metric-cell">
               <div class="stat-label">Active bridges</div>
               <div class="stat-val" id="stat-bridges">—</div>
             </div>
-            <div class="stat-card">
+            <div class="metric-cell">
               <div class="stat-label">Synced Google Docs</div>
               <div class="stat-val" id="stat-docs">—</div>
             </div>
-            <div class="stat-card">
+            <div class="metric-cell">
               <div class="stat-label">Last sync</div>
-              <div class="stat-val" id="stat-last-sync" style="font-size: 16px; padding-top: 4px;">—</div>
+              <div class="stat-val sm" id="stat-last-sync">—</div>
             </div>
           </div>
-          <div id="bridges-list"><div class="card"><p class="muted" style="margin:0;">Loading bridges...</p></div></div>
+          <div id="bridges-list"><p class="muted">Loading bridges…</p></div>
         </section>
 
         <section id="view-activity" class="view-panel">
-          <div id="activity-list"><div class="card"><p class="muted" style="margin:0;">Loading sync history...</p></div></div>
+          <div id="activity-list"><p class="muted">Loading sync history…</p></div>
         </section>
 
         <section id="view-connections" class="view-panel">
@@ -133,7 +133,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
             <div class="card">
               <div class="row between" style="margin-bottom: 8px;">
                 <h3 style="margin:0;">GitHub App</h3>
-                <span class="badge" id="conn-github-badge">Checking...</span>
+                <span class="badge" id="conn-github-badge">Checking…</span>
               </div>
               <p class="muted" id="conn-github-desc">Grant read-only Contents &amp; Metadata access to repositories you want to sync.</p>
               <div id="conn-repos-preview" class="muted" style="margin-bottom: 14px;"></div>
@@ -143,9 +143,9 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
             <div class="card">
               <div class="row between" style="margin-bottom: 8px;">
                 <h3 style="margin:0;">Google Drive</h3>
-                <span class="badge" id="conn-google-badge">Checking...</span>
+                <span class="badge" id="conn-google-badge">Checking…</span>
               </div>
-              <p class="muted" id="google-status">Checking connection...</p>
+              <p class="muted" id="google-status">Checking connection…</p>
               <div class="row" id="google-actions" style="margin-top: 14px;"></div>
             </div>
           </div>
@@ -166,7 +166,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
         <div>
           <label for="repo-select">Repository</label>
           <select id="repo-select" required>
-            <option value="">Loading repositories...</option>
+            <option value="">Loading repositories…</option>
           </select>
         </div>
         <div class="form-row-2">
@@ -273,7 +273,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
 
     function openModal() {
       document.getElementById('new-bridge-modal').classList.add('open');
-      setTimeout(function () { document.getElementById('repo-select').focus(); }, 20);
+      setTimeout(function () { document.getElementById('repo-select').focus({ preventScroll: true }); }, 20);
     }
 
     function closeModal() {
@@ -322,9 +322,9 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
       var slot = document.getElementById('avatar-slot');
       var avatarUrl = meData.user.avatarUrl;
       if (typeof avatarUrl === 'string' && avatarUrl.indexOf('https://') === 0) {
-        slot.innerHTML = '<img class="avatar" src="' + esc(avatarUrl) + '" alt="" />';
+        slot.innerHTML = '<img class="avatar" width="24" height="24" src="' + esc(avatarUrl) + '" alt="" />';
       } else {
-        slot.innerHTML = '<span class="avatar" style="display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;">' + esc((meData.user.login || '?').slice(0, 1).toUpperCase()) + '</span>';
+        slot.innerHTML = '<span class="avatar avatar-fallback">' + esc((meData.user.login || '?').slice(0, 1).toUpperCase()) + '</span>';
       }
 
       document.getElementById('install-app-link').href = meData.installUrl;
@@ -453,15 +453,15 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
           '<td><strong>' + esc(r.repo) + '</strong> <code>' + esc(r.branch) + '</code>' + errLine + '</td>' +
           '<td><span class="badge">' + esc(r.trigger) + '</span></td>' +
           '<td>' + sha + '</td>' +
-          '<td class="mono num">' + esc(r.groups_synced + '/' + r.groups_total) + '</td>' +
+          '<td class="mono col-num">' + esc(r.groups_synced + '/' + r.groups_total) + '</td>' +
           '<td>' + statusBadgeHtml(r.status) + '</td>' +
-          '<td class="muted num">' + esc(fmtTime(r.started_at)) + '</td>' +
+          '<td class="muted col-num">' + esc(fmtTime(r.started_at)) + '</td>' +
         '</tr>';
       }).join('');
 
       container.innerHTML =
         '<div class="table-wrap" style="margin:0;">' +
-          '<table><thead><tr><th>Repository</th><th>Trigger</th><th>Commit</th><th>Groups</th><th>Status</th><th>Started</th></tr></thead>' +
+          '<table><thead><tr><th>Repository</th><th>Trigger</th><th>Commit</th><th class="col-num">Groups</th><th>Status</th><th class="col-num">Started</th></tr></thead>' +
           '<tbody>' + rowsHtml + '</tbody></table>' +
         '</div>';
     }
@@ -508,25 +508,25 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
 
         var docs = b.docs || [];
         var docsHtml = docs.length === 0
-          ? '<p class="muted" style="padding: 16px 18px; margin: 0;">No synced Google Docs yet. Click Sync now to generate them.</p>'
+          ? '<p class="muted" style="margin: 0;">No synced Google Docs yet. Click Sync now to generate them.</p>'
           : '<table class="docs-table">' +
-              '<thead><tr><th>Google Doc</th><th>Files</th><th>Size / 1.02M limit</th><th>Updated</th><th></th></tr></thead>' +
+              '<thead><tr><th>Google Doc</th><th class="col-num">Files</th><th class="col-num">Size / 1.02M limit</th><th class="col-num">Updated</th><th></th></tr></thead>' +
               '<tbody>' +
                 docs.map(function (d) {
                   var pct = Math.min(100, Math.round((Number(d.char_count || 0) / 1020000) * 100));
                   var docUrl = 'https://docs.google.com/document/d/' + encodeURIComponent(d.external_doc_id) + '/edit';
                   return '<tr>' +
                     '<td><a class="link" style="font-weight:500;" href="' + docUrl + '" target="_blank" rel="noreferrer">' + esc(d.title) + '</a></td>' +
-                    '<td class="mono num">' + esc(d.file_count) + '</td>' +
-                    '<td class="mono num"><span class="cap-wrap"><span>' + esc(fmtChars(d.char_count)) + '</span><span class="cap-bar"><span class="cap-fill" style="width:' + pct + '%;"></span></span></span></td>' +
-                    '<td class="muted num">' + esc(fmtTime(d.last_synced_at)) + '</td>' +
+                    '<td class="mono col-num">' + esc(d.file_count) + '</td>' +
+                    '<td class="mono col-num"><span class="cap-wrap"><span>' + esc(fmtChars(d.char_count)) + '</span><span class="cap-bar"><span class="cap-fill" style="width:' + pct + '%;"></span></span></span></td>' +
+                    '<td class="muted col-num">' + esc(fmtTime(d.last_synced_at)) + '</td>' +
                     '<td style="text-align:right;"><a class="btn ghost sm" href="' + docUrl + '" target="_blank" rel="noreferrer">Open</a></td>' +
                   '</tr>';
                 }).join('') +
               '</tbody>' +
             '</table>';
 
-        return '<div class="bridge-card">' +
+        return '<div class="bridge-section">' +
           '<div class="bridge-head">' +
             '<div>' +
               '<div class="row" style="gap:8px;">' +
@@ -538,7 +538,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
                 '<span>Manifest: <code>' + esc(b.manifest_path) + '</code></span>' +
                 (b.drive_folder_name ? '<span>Folder: <code>' + esc(b.drive_folder_name) + '</code></span>' : '') +
                 shaBadge +
-                '<span>Synced ' + esc(fmtTime(b.last_synced_at)) + '</span>' +
+                '<span class="num">Synced ' + esc(fmtTime(b.last_synced_at)) + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="bridge-actions">' +
@@ -556,10 +556,10 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
         btn.onclick = async function () {
           var id = btn.getAttribute('data-sync');
           btn.disabled = true;
-          btn.textContent = 'Syncing...';
+          btn.textContent = 'Syncing…';
           try {
             var summary = await runBridgeSync(id, function (left) {
-              btn.textContent = 'Syncing (' + left + ' left)...';
+              btn.textContent = 'Syncing (' + left + ' left)…';
             });
             showToast('Sync complete (' + summary.totalSynced + ' updated, ' + summary.totalSkipped + ' unchanged).', 'ok');
           } catch (err) {
@@ -615,7 +615,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
       var branch = document.getElementById('branch-input').value;
       isCreatingBridge = true;
       btn.disabled = true;
-      btn.textContent = 'Creating bridge...';
+      btn.textContent = 'Creating bridge…';
 
       try {
         var res = await fetch('/api/bridges', {
@@ -634,11 +634,11 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
         if (!res.ok) throw new Error(data.error || 'Failed to create bridge');
 
         await loadBridges();
-        btn.textContent = 'Syncing docs...';
-        showToast('Bridge created. Syncing Google Docs...', 'ok');
+        btn.textContent = 'Syncing docs…';
+        showToast('Bridge created. Syncing Google Docs…', 'ok');
 
         var summary = await runBridgeSync(data.bridge.id, function (left) {
-          btn.textContent = 'Syncing (' + left + ' left)...';
+          btn.textContent = 'Syncing (' + left + ' left)…';
         });
 
         isCreatingBridge = false;
