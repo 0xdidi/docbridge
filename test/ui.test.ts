@@ -47,6 +47,7 @@ test('GET / renders minimal landing page with asymmetric hero, ledger, and confi
   assert.match(html, /data-tab="zero"/);
   assert.match(html, /data-tab="minimal"/);
   assert.match(html, /data-tab="groups"/);
+  assert.match(html, /data-tab="individual"/);
   assert.match(html, /Sign in with GitHub/);
 });
 

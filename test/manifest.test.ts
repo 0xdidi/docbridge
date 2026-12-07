@@ -239,3 +239,84 @@ test('minimal manifest without groups supports folder and single modes', () => {
   assert.equal(findAffectedGroups(single, repoPaths, ['docs/a.md']).length, 1);
   assert.equal(findAffectedGroups(single, repoPaths, ['docs/archive/old.md']).length, 0);
 });
+
+test('individual docs mode via combine=false or groupBy=file creates one group per file', () => {
+  const repoPaths = ['README.md', 'docs/api/auth.mdx', 'docs/archive/old.md', 'node_modules/pkg/README.md'];
+
+  const byCombineFalse = parseManifest(
+    JSON.stringify({
+      combine: false,
+      exclude: ['docs/archive/**'],
+    }),
+  );
+  const resolved = resolveGroups(byCombineFalse, repoPaths);
+  assert.deepEqual(resolved, [
+    {
+      id: 'file:docs/api/auth.mdx',
+      title: 'docs / api / auth',
+      files: ['docs/api/auth.mdx'],
+      mode: 'individual',
+    },
+    {
+      id: 'file:README.md',
+      title: 'README',
+      files: ['README.md'],
+      mode: 'individual',
+    },
+  ]);
+
+  const byFile = parseManifest(JSON.stringify({ groupBy: 'file', exclude: ['docs/archive/**'] }));
+  assert.deepEqual(resolveGroups(byFile, repoPaths), resolved);
+
+  // Explicit groups + combine: false deduplicates across groups in sorted path order.
+  const combinedGroupsDisabled = parseManifest(
+    JSON.stringify({
+      combine: false,
+      groups: [
+        { id: 'a', title: 'A', include: ['README.md', 'docs/**/*.mdx'] },
+        { id: 'b', title: 'B', include: ['README.md'] },
+      ],
+    }),
+  );
+  assert.equal(resolveGroups(combinedGroupsDisabled, repoPaths).length, 2);
+
+  assert.deepEqual(
+    findAffectedGroups(byCombineFalse, repoPaths, ['docs/api/auth.mdx']).map((g) => g.id),
+    ['file:docs/api/auth.mdx'],
+  );
+  assert.equal(findAffectedGroups(byCombineFalse, repoPaths, ['.docbridge.json']).length, 2);
+});
+
+test('parseManifest rejects invalid combine combinations', () => {
+  assert.throws(() => parseManifest('{"combine":"no"}'));
+  assert.throws(() => parseManifest('{"combine":false,"groupBy":"single"}'));
+  assert.throws(() => parseManifest('{"combine":false,"groupBy":"folder"}'));
+});
+
+test('bundleGroupMarkdown renders standalone document without delimiters in individual mode', () => {
+  const md = bundleGroupMarkdown(
+    { id: 'file:docs/intro.md', title: 'docs / intro', mode: 'individual' },
+    [{ path: 'docs/intro.md', content: '# Welcome\n\n## Details\n\nBody text.' }],
+    { repo: '0xdidi/demo', branch: 'main', commitSha: '1234567890', syncedAt: '2026-12-07T15:00:00Z' },
+  );
+
+  assert.match(md, /^Source: 0xdidi\/demo \(main @ 1234567\) · docs\/intro\.md\n/);
+  assert.match(md, /\n# Welcome\n\n## Details\n\nBody text\.$/);
+  assert.doesNotMatch(md, /Table of Contents/);
+  assert.doesNotMatch(md, /=== BEGIN DOCUMENT/);
+
+  const empty = bundleGroupMarkdown(
+    { id: 'file:empty.md', title: 'empty', mode: 'individual' },
+    [{ path: 'empty.md', content: '\n  \n' }],
+    { repo: '0xdidi/demo', branch: 'main' },
+  );
+  assert.match(empty, /\(Empty file\)$/);
+
+  assert.throws(() =>
+    bundleGroupMarkdown(
+      { id: 'file:huge.md', title: 'huge', mode: 'individual' },
+      [{ path: 'huge.md', content: 'x'.repeat(GOOGLE_DOC_MAX_CHARS + 1) }],
+      { repo: 'o/r', branch: 'main' },
+    ),
+  );
+});

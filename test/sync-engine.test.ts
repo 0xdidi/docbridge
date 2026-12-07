@@ -254,3 +254,93 @@ test('syncBridge works zero-config when .docbridge.json is absent', async () => 
   assert.deepEqual(res.syncedGroups, ['root', 'docs']);
   assert.deepEqual(createdTitles, ['Root Docs', 'docs']);
 });
+
+test('syncBridge uploads individual Google Docs when manifest sets combine: false', async () => {
+  const bridge: BridgeRow = {
+    id: 'bridge-indiv',
+    user_id: 'user-1',
+    source_type: 'github',
+    target_type: 'google_docs',
+    github_installation_id: 99,
+    repo_owner: '0xdidi',
+    repo_name: 'demo',
+    branch: 'main',
+    manifest_path: '.docbridge.json',
+    drive_folder_id: null,
+    drive_folder_name: null,
+    last_synced_sha: null,
+    last_synced_at: null,
+    last_status: null,
+    last_error: null,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  };
+
+  const files: Record<string, string> = {
+    '.docbridge.json': JSON.stringify({ version: 1, combine: false }),
+    'README.md': '# Demo\n\nTop-level readme.',
+    'docs/guide.md': '# Guide\n\nStep one.',
+  };
+
+  const source: SourceConnector = {
+    kind: 'github',
+    async listPaths() {
+      return Object.keys(files);
+    },
+    async readFile(path) {
+      return files[path] ?? null;
+    },
+    async readFilesBatch(paths) {
+      return paths.map((p) => ({ path: p, content: files[p] }));
+    },
+  };
+
+  const createdDocs: Array<{ externalId: string; title: string }> = [];
+  const updates: Array<{ id: string; markdown: string }> = [];
+  const target: TargetConnector = {
+    kind: 'google_docs',
+    async ensureContainer(_name, existingId) {
+      return existingId ?? 'folder-indiv';
+    },
+    async createDocument(title) {
+      const ref = { externalId: `doc-${createdDocs.length + 1}`, title, folderId: 'folder-indiv' };
+      createdDocs.push(ref);
+      return ref;
+    },
+    async updateDocumentInPlace(externalId, markdown) {
+      updates.push({ id: externalId, markdown });
+    },
+  };
+
+  const db = createMockDb(bridge);
+  const deps = { createSource: async () => source, createTarget: async () => target };
+
+  const initial = await syncBridge(
+    { DB: db } as Env,
+    'bridge-indiv',
+    { trigger: 'manual', commitSha: '1111111' },
+    deps,
+  );
+  assert.equal(initial.status, 'success');
+  assert.deepEqual(initial.syncedGroups, ['file:docs/guide.md', 'file:README.md']);
+  assert.deepEqual(
+    createdDocs.map((d) => d.title),
+    ['docs / guide', 'README'],
+  );
+  assert.doesNotMatch(updates[0].markdown, /=== BEGIN DOCUMENT/);
+  assert.match(updates[0].markdown, /\n# Guide\n/);
+
+  // Updating a single file updates only that single Google Doc in place.
+  files['docs/guide.md'] = '# Guide\n\nStep two.';
+  const pushUpdate = await syncBridge(
+    { DB: db } as Env,
+    'bridge-indiv',
+    { trigger: 'webhook', commitSha: '2222222', changedPaths: ['docs/guide.md'] },
+    deps,
+  );
+  assert.deepEqual(pushUpdate.syncedGroups, ['file:docs/guide.md']);
+  assert.equal(createdDocs.length, 2);
+  assert.equal(updates.length, 3);
+  assert.equal(updates[2].id, 'doc-1');
+  assert.match(updates[2].markdown, /Step two\./);
+});

@@ -38,7 +38,17 @@ Filter files or combine everything into a single doc without defining explicit g
 }
 ```
 
-- `groupBy` — `"folder"` (default, one Google Doc per top-level folder) or `"single"` (one combined Google Doc).
+- `groupBy` — `"folder"` (default, one combined Google Doc per top-level folder), `"single"` (one combined Google Doc for everything), or `"file"` (one standalone Google Doc per Markdown file).
+- `combine` — optional boolean (defaults to `true`). Set `"combine": false` to sync each matching Markdown file as its own individual Google Doc instead of combining them:
+
+```json
+{
+  "version": 1,
+  "folderName": "My Project Docs",
+  "combine": false,
+  "exclude": ["docs/archive/**"]
+}
+```
 
 ### 3. Explicit groups
 

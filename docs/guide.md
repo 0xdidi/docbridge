@@ -15,5 +15,6 @@ DocBridge turns Markdown files in a GitHub repository into native Google Docs in
 ## Grouping options
 
 - **No config file:** Auto-discovers `**/*.md` and `**/*.mdx` (excluding `node_modules`, `.git`, `.github`, `dist`, `build`, and similar output folders) and writes one Google Doc per top-level folder.
-- **Minimal `.docbridge.json`:** Specify `include`, `exclude`, `folderName`, and `"groupBy": "folder"` or `"groupBy": "single"` without listing `groups`.
+- **Minimal `.docbridge.json`:** Specify `include`, `exclude`, `folderName`, and `"groupBy": "folder"` (default) or `"groupBy": "single"` without listing `groups`.
+- **Individual docs (`"combine": false` or `"groupBy": "file"`):** Uploads each matching Markdown file as its own separate Google Doc instead of combining files.
 - **Custom `groups`:** Map exact glob sets to named Google Docs so large documentation sets stay inside NotebookLM source limits and Google Docs' 1.02M-character limit.
