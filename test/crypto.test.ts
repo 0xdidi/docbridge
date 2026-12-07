@@ -28,6 +28,23 @@ test('encryptSecret and decryptSecret roundtrip and reject tampering', async () 
   await assert.rejects(() => decryptSecret(tampered, TEST_KEY));
 });
 
+test('encryptSecret accepts hex, base64url, and passphrase keys and rejects short keys', async () => {
+  const hexKey = Buffer.from('0123456789abcdef0123456789abcdef').toString('hex');
+  const b64UrlKey = Buffer.from('0123456789abcdef0123456789abcdef').toString('base64url');
+  const passphrase = 'a-sufficiently-long-passphrase-key';
+
+  // Hex and base64url resolve to the exact same 32 raw bytes as TEST_KEY.
+  const fromStandard = await encryptSecret('token-abc', TEST_KEY);
+  assert.equal(await decryptSecret(fromStandard, hexKey), 'token-abc');
+  assert.equal(await decryptSecret(fromStandard, b64UrlKey), 'token-abc');
+
+  const fromPass = await encryptSecret('token-pass', passphrase);
+  assert.equal(await decryptSecret(fromPass, passphrase), 'token-pass');
+
+  await assert.rejects(() => encryptSecret('token-short', 'too-short'));
+  await assert.rejects(() => encryptSecret('token-empty', ''));
+});
+
 test('verifyGithubWebhookSignature validates HMAC SHA-256 signatures', async () => {
   const body = JSON.stringify({ ref: 'refs/heads/main' });
   const secret = 'webhook-secret-value';
