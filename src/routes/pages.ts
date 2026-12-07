@@ -1,4 +1,5 @@
 import { getUserById } from '../lib/db.ts';
+import { LOGO_MARK_SVG } from '../lib/icon.ts';
 import { readSessionUserId } from '../lib/session.ts';
 import type { Env } from '../types.ts';
 
@@ -16,6 +17,7 @@ function layout(title: string, content: string, script = ''): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${title}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     :root {
       --bg: #fafafa;
@@ -47,7 +49,16 @@ function layout(title: string, content: string, script = ''): string {
       border-bottom: 1px solid var(--line);
       margin-bottom: 32px;
     }
-    .brand { font-weight: 700; font-size: 18px; color: var(--ink); letter-spacing: -0.02em; }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--ink);
+      letter-spacing: -0.02em;
+    }
+    .brand:hover { text-decoration: none; }
     nav { display: flex; gap: 16px; align-items: center; font-size: 14px; }
     h1 { font-size: 32px; line-height: 1.2; letter-spacing: -0.025em; margin: 0 0 12px; }
     h2 { font-size: 20px; margin: 28px 0 10px; letter-spacing: -0.015em; }
@@ -134,7 +145,7 @@ function layout(title: string, content: string, script = ''): string {
 <body>
   <div class="wrap">
     <header>
-      <a class="brand" href="/">DocBridge</a>
+      <a class="brand" href="/">${LOGO_MARK_SVG}<span>DocBridge</span></a>
       <nav>
         <a href="/app">Dashboard</a>
         <a href="https://github.com/0xdidi/docbridge" target="_blank" rel="noreferrer">GitHub</a>
