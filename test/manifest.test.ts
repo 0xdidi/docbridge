@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  bundleGroupMarkdown,
+  findAffectedGroups,
+  GOOGLE_DOC_MAX_CHARS,
+  matchGlob,
+  parseManifest,
+  resolveGroups,
+} from '../src/lib/manifest.ts';
+
+const SAMPLE_MANIFEST = JSON.stringify({
+  version: 1,
+  folderName: 'Noteboxd Docs',
+  exclude: ['meta/docs/archive/**', 'prototypes/**', 'meta/legal/08_PREVIEW.md'],
+  groups: [
+    {
+      id: '01-overview',
+      title: '01 - Overview',
+      include: ['README.md', 'meta/docs/PRD.md'],
+    },
+    {
+      id: '02-legal',
+      title: '02 - Legal',
+      include: ['meta/legal/*.md'],
+    },
+    {
+      id: '03-plugins',
+      title: '03 - Plugins',
+      include: ['plugins/noteboxd/**/*.md'],
+    },
+  ],
+});
+
+test('matchGlob handles exact, single-star, and double-star patterns', () => {
+  assert.equal(matchGlob('README.md', 'README.md'), true);
+  assert.equal(matchGlob('meta/legal/*.md', 'meta/legal/01_PRIVACY.md'), true);
+  assert.equal(matchGlob('meta/legal/*.md', 'meta/legal/sub/01_PRIVACY.md'), false);
+  assert.equal(matchGlob('meta/docs/archive/**', 'meta/docs/archive/aws/OLD.md'), true);
+  assert.equal(matchGlob('plugins/noteboxd/**/*.md', 'plugins/noteboxd/README.md'), true);
+  assert.equal(
+    matchGlob('plugins/noteboxd/**/*.md', 'plugins/noteboxd/skills/finder/SKILL.md'),
+    true,
+  );
+});
+
+test('resolveGroups applies excludes and preserves deterministic ordering', () => {
+  const manifest = parseManifest(SAMPLE_MANIFEST);
+  const paths = [
+    'plugins/noteboxd/skills/finder/SKILL.md',
+    'meta/legal/08_PREVIEW.md',
+    'meta/legal/02_TERMS.md',
+    'meta/legal/01_PRIVACY.md',
+    'meta/docs/archive/old.md',
+    'README.md',
+    'prototypes/README.md',
+  ];
+
+  const groups = resolveGroups(manifest, paths);
+  assert.deepEqual(groups[0].files, ['README.md']);
+  assert.deepEqual(groups[1].files, ['meta/legal/01_PRIVACY.md', 'meta/legal/02_TERMS.md']);
+  assert.deepEqual(groups[2].files, ['plugins/noteboxd/skills/finder/SKILL.md']);
+});
+
+test('findAffectedGroups returns impacted groups or all groups when manifest changes', () => {
+  const manifest = parseManifest(SAMPLE_MANIFEST);
+  const repoPaths = [
+    'README.md',
+    'meta/docs/PRD.md',
+    'meta/legal/01_PRIVACY.md',
+    'plugins/noteboxd/README.md',
+  ];
+
+  const one = findAffectedGroups(manifest, repoPaths, ['meta/legal/01_PRIVACY.md']);
+  assert.deepEqual(
+    one.map((g) => g.id),
+    ['02-legal'],
+  );
+
+  // Deleted file in a group still matches its include glob so the group refreshes.
+  const deleted = findAffectedGroups(manifest, ['README.md'], ['meta/docs/PRD.md']);
+  assert.deepEqual(
+    deleted.map((g) => g.id),
+    ['01-overview'],
+  );
+
+  const all = findAffectedGroups(manifest, repoPaths, ['.docbridge.json']);
+  assert.equal(all.length, 3);
+});
+
+test('bundleGroupMarkdown formats contents and enforces Google Doc char limit', () => {
+  const md = bundleGroupMarkdown(
+    { id: '01-overview', title: '01 - Overview' },
+    [
+      { path: 'README.md', content: '# Noteboxd\n\nHello world.' },
+      { path: 'IDEA.md', content: 'A fragrance graph.' },
+    ],
+    { repo: '0xdidi/noteboxd', branch: 'main', commitSha: 'abcdef123456', syncedAt: '2026-12-07T15:00:00Z' },
+  );
+
+  assert.match(md, /# 01 - Overview/);
+  assert.match(md, /0xdidi\/noteboxd \(main @ abcdef1\)/);
+  assert.match(md, /## File: README\.md/);
+  assert.match(md, /## File: IDEA\.md/);
+
+  assert.throws(() =>
+    bundleGroupMarkdown(
+      { id: 'huge', title: 'Huge' },
+      [{ path: 'big.md', content: 'x'.repeat(GOOGLE_DOC_MAX_CHARS + 1) }],
+      { repo: 'o/r', branch: 'main' },
+    ),
+  );
+});
+
+test('parseManifest rejects duplicate group ids and invalid version', () => {
+  assert.throws(() => parseManifest('{"version":2,"groups":[]}'));
+  assert.throws(() =>
+    parseManifest(
+      JSON.stringify({
+        version: 1,
+        groups: [
+          { id: 'a', title: 'A', include: ['a.md'] },
+          { id: 'a', title: 'B', include: ['b.md'] },
+        ],
+      }),
+    ),
+  );
+});

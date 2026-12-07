@@ -2,5 +2,10 @@ node_modules/
 .wrangler/
 .dev.vars
 .env
+.env.*
+!.env.example
 meta/
 *.pem
+*.key
+.DS_Store
+dist/
