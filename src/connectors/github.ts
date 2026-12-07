@@ -3,7 +3,7 @@ import type { Env } from '../types.ts';
 import type { SourceConnector, SourceDocument } from './types.ts';
 
 const GITHUB_API = 'https://api.github.com';
-const GRAPHQL_BATCH_SIZE = 25;
+const GRAPHQL_BATCH_SIZE = 12;
 
 export interface GithubUser {
   id: number;
@@ -170,6 +170,31 @@ export async function fetchFile(
   return res.text();
 }
 
+export function buildFilesBatchGraphql(
+  owner: string,
+  repo: string,
+  ref: string,
+  paths: string[],
+): { query: string; variables: Record<string, string> } {
+  const varDefs = ['$owner: String!', '$name: String!', '$ref: String!'];
+  const variables: Record<string, string> = { owner, name: repo, ref };
+  const blobFields: string[] = [];
+  const historyFields: string[] = [];
+
+  paths.forEach((p, idx) => {
+    const exprVar = `e${idx}`;
+    const pathVar = `p${idx}`;
+    varDefs.push(`$${exprVar}: String!`, `$${pathVar}: String!`);
+    variables[exprVar] = `${ref}:${p}`;
+    variables[pathVar] = p;
+    blobFields.push(`f${idx}: object(expression: $${exprVar}) { ... on Blob { text isBinary } }`);
+    historyFields.push(`h${idx}: history(first: 1, path: $${pathVar}) { nodes { committedDate } }`);
+  });
+
+  const query = `query(${varDefs.join(', ')}) { repository(owner: $owner, name: $name) { ${blobFields.join(' ')} head: object(expression: $ref) { ... on Commit { ${historyFields.join(' ')} } } } }`;
+  return { query, variables };
+}
+
 export async function fetchFilesBatch(
   token: string,
   owner: string,
@@ -182,18 +207,8 @@ export async function fetchFilesBatch(
 
   for (let i = 0; i < paths.length; i += GRAPHQL_BATCH_SIZE) {
     const chunk = paths.slice(i, i + GRAPHQL_BATCH_SIZE);
-    const varDefs = ['$owner: String!', '$name: String!'];
-    const variables: Record<string, string> = { owner, name: repo };
-    const fields: string[] = [];
+    const { query, variables } = buildFilesBatchGraphql(owner, repo, ref, chunk);
 
-    chunk.forEach((p, idx) => {
-      const varName = `e${idx}`;
-      varDefs.push(`$${varName}: String!`);
-      variables[varName] = `${ref}:${p}`;
-      fields.push(`f${idx}: object(expression: $${varName}) { ... on Blob { text isBinary } }`);
-    });
-
-    const query = `query(${varDefs.join(', ')}) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`;
     const res = await fetch(`${GITHUB_API}/graphql`, {
       method: 'POST',
       headers: {
@@ -208,7 +223,9 @@ export async function fetchFilesBatch(
     }
     const payload = (await res.json()) as {
       data?: {
-        repository?: Record<string, { text?: string | null; isBinary?: boolean } | null>;
+        repository?: Record<string, unknown> & {
+          head?: Record<string, { nodes?: Array<{ committedDate?: string }> } | null> | null;
+        };
       };
       errors?: Array<{ message: string }>;
     };
@@ -219,10 +236,21 @@ export async function fetchFilesBatch(
       throw new Error(`GitHub GraphQL error: ${msg}`);
     }
 
+    const headHistory = repoData.head ?? null;
+
     for (let idx = 0; idx < chunk.length; idx++) {
-      const blob = repoData[`f${idx}`];
+      const blob = repoData[`f${idx}`] as { text?: string | null; isBinary?: boolean } | null | undefined;
       if (blob && !blob.isBinary && typeof blob.text === 'string') {
-        results.push({ path: chunk[idx], content: blob.text });
+        const nodes = headHistory?.[`h${idx}`]?.nodes;
+        const committedDate =
+          Array.isArray(nodes) && typeof nodes[0]?.committedDate === 'string'
+            ? nodes[0].committedDate
+            : null;
+        results.push({
+          path: chunk[idx],
+          content: blob.text,
+          lastUpdatedAt: committedDate,
+        });
       }
     }
   }

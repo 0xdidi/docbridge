@@ -5,6 +5,8 @@ import {
   createDefaultManifest,
   demoteMarkdownHeadings,
   findAffectedGroups,
+  formatDateShort,
+  formatDateUtc,
   GOOGLE_DOC_MAX_CHARS,
   matchGlob,
   parseManifest,
@@ -318,5 +320,46 @@ test('bundleGroupMarkdown renders standalone document without delimiters in indi
       [{ path: 'huge.md', content: 'x'.repeat(GOOGLE_DOC_MAX_CHARS + 1) }],
       { repo: 'o/r', branch: 'main' },
     ),
+  );
+});
+
+test('formatDateShort and formatDateUtc normalize timestamps to UTC and handle invalid inputs', () => {
+  assert.equal(formatDateShort('2026-12-07T20:21:59+01:00'), '2026-12-07');
+  assert.equal(formatDateUtc('2026-12-07T20:21:59+01:00'), '2026-12-07 19:21 UTC');
+  assert.equal(formatDateShort(null), null);
+  assert.equal(formatDateUtc('not-a-date'), null);
+});
+
+test('bundleGroupMarkdown includes hybrid last-updated dates in combined and individual modes', () => {
+  const combined = bundleGroupMarkdown(
+    { id: 'docs', title: 'Docs' },
+    [
+      {
+        path: 'docs/a.md',
+        content: '# Alpha',
+        lastUpdatedAt: '2026-12-07T19:21:59Z',
+      },
+      {
+        path: 'docs/b.md',
+        content: '# Beta',
+        lastUpdatedAt: null,
+      },
+    ],
+    { repo: '0xdidi/demo', branch: 'main', commitSha: 'abcdef1', syncedAt: '2026-12-07T20:00:00Z' },
+  );
+
+  assert.match(combined, /1\. docs\/a\.md \(updated 2026-12-07\)\n2\. docs\/b\.md\n/);
+  assert.match(combined, /Path: docs\/a\.md\nLast updated: 2026-12-07 19:21 UTC\nRepository:/);
+  assert.match(combined, /Path: docs\/b\.md\nRepository:/);
+
+  const individual = bundleGroupMarkdown(
+    { id: 'file:docs/a.md', title: 'docs / a', mode: 'individual' },
+    [{ path: 'docs/a.md', content: '# Alpha', lastUpdatedAt: '2026-12-07T19:21:59Z' }],
+    { repo: '0xdidi/demo', branch: 'main', commitSha: 'abcdef1', syncedAt: '2026-12-07T20:00:00Z' },
+  );
+
+  assert.match(
+    individual,
+    /^Source: 0xdidi\/demo \(main @ abcdef1\) · docs\/a\.md\nLast updated: 2026-12-07 19:21 UTC\nSynced: 2026-12-07T20:00:00Z\n/,
   );
 });

@@ -291,7 +291,11 @@ test('syncBridge uploads individual Google Docs when manifest sets combine: fals
       return files[path] ?? null;
     },
     async readFilesBatch(paths) {
-      return paths.map((p) => ({ path: p, content: files[p] }));
+      return paths.map((p) => ({
+        path: p,
+        content: files[p],
+        lastUpdatedAt: p === 'docs/guide.md' ? '2026-12-07T19:21:59Z' : null,
+      }));
     },
   };
 
@@ -328,6 +332,7 @@ test('syncBridge uploads individual Google Docs when manifest sets combine: fals
     ['docs / guide', 'README'],
   );
   assert.doesNotMatch(updates[0].markdown, /=== BEGIN DOCUMENT/);
+  assert.match(updates[0].markdown, /\nLast updated: 2026-12-07 19:21 UTC\n/);
   assert.match(updates[0].markdown, /\n# Guide\n/);
 
   // Updating a single file updates only that single Google Doc in place.

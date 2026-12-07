@@ -1,6 +1,7 @@
 export interface SourceDocument {
   path: string;
   content: string;
+  lastUpdatedAt?: string | null;
 }
 
 export interface SourceConnector {
