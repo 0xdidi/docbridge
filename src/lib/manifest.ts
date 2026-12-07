@@ -1,4 +1,7 @@
 export const GOOGLE_DOC_MAX_CHARS = 1_020_000;
+export const BUNDLE_FORMAT_VERSION = 2;
+export const DOCUMENT_BEGIN_PREFIX = '=== BEGIN DOCUMENT ';
+export const DOCUMENT_END_PREFIX = '=== END DOCUMENT ';
 
 export const DEFAULT_AUTO_INCLUDE = ['**/*.md', '**/*.mdx'];
 
@@ -331,6 +334,43 @@ export function findAffectedGroups(
   return resolved.filter((g) => impactedIds.has(g.id));
 }
 
+export function demoteMarkdownHeadings(markdown: string, shift = 1): string {
+  const normalized = markdown.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  let openFence: { char: '`' | '~'; len: number } | null = null;
+
+  const out = lines.map((line) => {
+    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      const char = marker[0] as '`' | '~';
+      const trailing = fenceMatch[2].trim();
+      if (!openFence) {
+        if (char === '~' || !trailing.includes('`')) {
+          openFence = { char, len: marker.length };
+          return line;
+        }
+      } else if (char === openFence.char && marker.length >= openFence.len && trailing === '') {
+        openFence = null;
+        return line;
+      }
+    }
+
+    if (openFence) {
+      return line;
+    }
+
+    const headingMatch = /^(#{1,6})(\s+.*)$/.exec(line);
+    if (!headingMatch) {
+      return line;
+    }
+    const newLevel = Math.min(6, headingMatch[1].length + shift);
+    return `${'#'.repeat(newLevel)}${headingMatch[2]}`;
+  });
+
+  return out.join('\n');
+}
+
 export function bundleGroupMarkdown(
   group: Pick<ResolvedGroup, 'id' | 'title'>,
   files: BundledFile[],
@@ -344,32 +384,44 @@ export function bundleGroupMarkdown(
   const lines: string[] = [];
   const shortSha = meta.commitSha ? meta.commitSha.slice(0, 7) : 'manual';
   const stamp = meta.syncedAt ?? new Date().toISOString();
+  const total = files.length;
 
   lines.push(`# ${group.title}`);
   lines.push('');
   lines.push(`Source: ${meta.repo} (${meta.branch} @ ${shortSha})`);
   lines.push(`Synced: ${stamp}`);
-  lines.push(`Documents: ${files.length}`);
+  lines.push(`Documents: ${total}`);
   lines.push('');
 
-  if (files.length === 0) {
+  if (total === 0) {
     lines.push('No matching files in this bundle.');
     return lines.join('\n');
   }
 
-  lines.push('## Contents');
+  lines.push('## Table of Contents');
   lines.push('');
-  for (const file of files) {
-    lines.push(`- ${file.path}`);
+  for (let i = 0; i < total; i++) {
+    lines.push(`${i + 1}. ${files[i].path}`);
   }
   lines.push('');
 
-  for (const file of files) {
-    lines.push('---');
+  for (let i = 0; i < total; i++) {
+    const file = files[i];
+    const docNum = i + 1;
+    const demotedBody = demoteMarkdownHeadings(file.content, 1).replace(/^\n+/, '').trimEnd();
+    const body = demotedBody.length > 0 ? demotedBody : '(Empty file)';
+
+    lines.push(`${DOCUMENT_BEGIN_PREFIX}${docNum} OF ${total}: ${file.path} ===`);
     lines.push('');
-    lines.push(`## File: ${file.path}`);
+    lines.push(`# Document ${docNum} of ${total}: ${file.path}`);
     lines.push('');
-    lines.push(file.content.trimEnd());
+    lines.push(`Path: ${file.path}`);
+    lines.push(`Repository: ${meta.repo} (${meta.branch} @ ${shortSha})`);
+    lines.push(`Bundle: ${group.title} (${docNum} of ${total})`);
+    lines.push('');
+    lines.push(body);
+    lines.push('');
+    lines.push(`${DOCUMENT_END_PREFIX}${docNum} OF ${total}: ${file.path} ===`);
     lines.push('');
   }
 

@@ -29,15 +29,29 @@ export interface DocsBatchRequest {
   };
   updateParagraphStyle?: {
     range: { startIndex: number; endIndex: number };
-    paragraphStyle: { namedStyleType: string };
+    paragraphStyle: {
+      namedStyleType?: string;
+      pageBreakBefore?: boolean;
+    };
     fields: string;
   };
 }
 
-interface HeadingSpan {
+export interface HeadingSpan {
   start: number;
   end: number;
-  namedStyleType: 'HEADING_1' | 'HEADING_2' | 'HEADING_3' | 'HEADING_4';
+  namedStyleType:
+    | 'HEADING_1'
+    | 'HEADING_2'
+    | 'HEADING_3'
+    | 'HEADING_4'
+    | 'HEADING_5'
+    | 'HEADING_6';
+}
+
+export interface PageBreakSpan {
+  start: number;
+  end: number;
 }
 
 export function buildGoogleAuthUrl(env: Env, state: string): string {
@@ -154,36 +168,57 @@ export async function createGoogleDoc(
   return { externalId: data.id, title: data.name, folderId };
 }
 
-export function renderMarkdownForDocs(markdown: string): { text: string; headings: HeadingSpan[] } {
+const HEADING_STYLES: Record<number, HeadingSpan['namedStyleType']> = {
+  1: 'HEADING_1',
+  2: 'HEADING_2',
+  3: 'HEADING_3',
+  4: 'HEADING_4',
+  5: 'HEADING_5',
+  6: 'HEADING_6',
+};
+
+const DOC_BEGIN_MARKER_RE = /^=== BEGIN DOCUMENT \d+ OF \d+: .+ ===$/;
+
+export function renderMarkdownForDocs(markdown: string): {
+  text: string;
+  headings: HeadingSpan[];
+  pageBreaks: PageBreakSpan[];
+} {
   const normalized = markdown.replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
   const outLines: string[] = [];
   const headings: HeadingSpan[] = [];
+  const pageBreaks: PageBreakSpan[] = [];
   let offset = 1;
-  let inFence = false;
+  let openFence: { char: '`' | '~'; len: number } | null = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*```/.test(line) || /^\s*~~~/.test(line)) {
-      inFence = !inFence;
+    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      const char = marker[0] as '`' | '~';
+      const trailing = fenceMatch[2].trim();
+      if (!openFence) {
+        if (char === '~' || !trailing.includes('`')) {
+          openFence = { char, len: marker.length };
+        }
+      } else if (char === openFence.char && marker.length >= openFence.len && trailing === '') {
+        openFence = null;
+      }
     }
 
     let rendered = line;
     let headingLevel: HeadingSpan['namedStyleType'] | null = null;
+    let isDocBoundary = false;
 
-    if (!inFence) {
-      const m = /^(#{1,4})\s+(.+?)\s*#*$/.exec(line);
+    if (!openFence) {
+      const m = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
       if (m) {
         rendered = m[2];
-        const lvl = m[1].length;
-        headingLevel =
-          lvl === 1
-            ? 'HEADING_1'
-            : lvl === 2
-              ? 'HEADING_2'
-              : lvl === 3
-                ? 'HEADING_3'
-                : 'HEADING_4';
+        headingLevel = HEADING_STYLES[m[1].length] ?? null;
+      } else if (DOC_BEGIN_MARKER_RE.test(line)) {
+        isDocBoundary = true;
       }
     }
 
@@ -195,11 +230,17 @@ export function renderMarkdownForDocs(markdown: string): { text: string; heading
         namedStyleType: headingLevel,
       });
     }
+    if (isDocBoundary) {
+      pageBreaks.push({
+        start: offset,
+        end: offset + rendered.length,
+      });
+    }
     outLines.push(withNewline);
     offset += withNewline.length;
   }
 
-  return { text: outLines.join(''), headings };
+  return { text: outLines.join(''), headings, pageBreaks };
 }
 
 export function buildDocsBatchUpdate(
@@ -217,7 +258,7 @@ export function buildDocsBatchUpdate(
     });
   }
 
-  const { text, headings } = renderMarkdownForDocs(markdown);
+  const { text, headings, pageBreaks } = renderMarkdownForDocs(markdown);
   if (text.length > 0) {
     requests.push({
       insertText: {
@@ -229,8 +270,8 @@ export function buildDocsBatchUpdate(
     requests.push({
       updateParagraphStyle: {
         range: { startIndex: 1, endIndex: 1 + text.length },
-        paragraphStyle: { namedStyleType: 'NORMAL_TEXT' },
-        fields: 'namedStyleType',
+        paragraphStyle: { namedStyleType: 'NORMAL_TEXT', pageBreakBefore: false },
+        fields: 'namedStyleType,pageBreakBefore',
       },
     });
 
@@ -240,6 +281,16 @@ export function buildDocsBatchUpdate(
           range: { startIndex: h.start, endIndex: h.end },
           paragraphStyle: { namedStyleType: h.namedStyleType },
           fields: 'namedStyleType',
+        },
+      });
+    }
+
+    for (const pb of pageBreaks) {
+      requests.push({
+        updateParagraphStyle: {
+          range: { startIndex: pb.start, endIndex: pb.end },
+          paragraphStyle: { pageBreakBefore: true },
+          fields: 'pageBreakBefore',
         },
       });
     }

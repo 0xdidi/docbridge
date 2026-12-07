@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   bundleGroupMarkdown,
   createDefaultManifest,
+  demoteMarkdownHeadings,
   findAffectedGroups,
   GOOGLE_DOC_MAX_CHARS,
   matchGlob,
@@ -89,20 +90,34 @@ test('findAffectedGroups returns impacted groups or all groups when manifest cha
   assert.equal(all.length, 3);
 });
 
-test('bundleGroupMarkdown formats contents and enforces Google Doc char limit', () => {
+test('bundleGroupMarkdown differentiates documents consistently and enforces Google Doc char limit', () => {
   const md = bundleGroupMarkdown(
     { id: '01-overview', title: '01 - Overview' },
     [
-      { path: 'README.md', content: '# Noteboxd\n\nHello world.' },
+      { path: 'README.md', content: '# Noteboxd\n\n## Intro\n\nHello world.' },
       { path: 'IDEA.md', content: 'A fragrance graph.' },
     ],
     { repo: '0xdidi/noteboxd', branch: 'main', commitSha: 'abcdef123456', syncedAt: '2026-12-07T15:00:00Z' },
   );
 
-  assert.match(md, /# 01 - Overview/);
+  assert.match(md, /^# 01 - Overview\n/);
   assert.match(md, /0xdidi\/noteboxd \(main @ abcdef1\)/);
-  assert.match(md, /## File: README\.md/);
-  assert.match(md, /## File: IDEA\.md/);
+  assert.match(md, /## Table of Contents\n\n1\. README\.md\n2\. IDEA\.md/);
+  assert.match(md, /=== BEGIN DOCUMENT 1 OF 2: README\.md ===/);
+  assert.match(md, /# Document 1 of 2: README\.md/);
+  assert.match(md, /Path: README\.md\nRepository: 0xdidi\/noteboxd \(main @ abcdef1\)\nBundle: 01 - Overview \(1 of 2\)/);
+  assert.match(md, /\n## Noteboxd\n\n### Intro\n/);
+  assert.match(md, /=== END DOCUMENT 1 OF 2: README\.md ===/);
+  assert.match(md, /=== BEGIN DOCUMENT 2 OF 2: IDEA\.md ===/);
+  assert.match(md, /# Document 2 of 2: IDEA\.md/);
+  assert.match(md, /=== END DOCUMENT 2 OF 2: IDEA\.md ===/);
+
+  const emptyDoc = bundleGroupMarkdown(
+    { id: 'empty', title: 'Empty' },
+    [{ path: 'EMPTY.md', content: '   \n\n' }],
+    { repo: 'o/r', branch: 'main' },
+  );
+  assert.match(emptyDoc, /\(Empty file\)/);
 
   assert.throws(() =>
     bundleGroupMarkdown(
@@ -111,6 +126,40 @@ test('bundleGroupMarkdown formats contents and enforces Google Doc char limit', 
       { repo: 'o/r', branch: 'main' },
     ),
   );
+});
+
+test('demoteMarkdownHeadings shifts outer headings down by one and preserves fenced code blocks', () => {
+  const input = [
+    '# H1',
+    '## H2',
+    '###### H6',
+    '```sh',
+    '# shell comment stays unchanged',
+    '```',
+    '~~~md',
+    '# nested example stays unchanged',
+    '```',
+    '# still inside tilde fence',
+    '~~~',
+    '# Trailing H1',
+  ].join('\n');
+
+  const expected = [
+    '## H1',
+    '### H2',
+    '###### H6',
+    '```sh',
+    '# shell comment stays unchanged',
+    '```',
+    '~~~md',
+    '# nested example stays unchanged',
+    '```',
+    '# still inside tilde fence',
+    '~~~',
+    '## Trailing H1',
+  ].join('\n');
+
+  assert.equal(demoteMarkdownHeadings(input), expected);
 });
 
 test('parseManifest rejects duplicate group ids and invalid version', () => {
