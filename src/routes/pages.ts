@@ -18,6 +18,7 @@ function layout(title: string, content: string, script = ''): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${title}</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/icon.png" />
   <style>
     :root {
       --bg: #fafafa;
@@ -393,7 +394,7 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
               '<button class="btn danger" data-del="' + esc(b.id) + '" type="button">Delete</button>' +
             '</div>' +
           '</div>' +
-          '<p class="muted" style="margin-top:6px;">Manifest: <code>' + esc(b.manifest_path) + '</code>' +
+          '<p class="muted" style="margin-top:6px;">Manifest: <code>' + esc(b.manifest_path) + '</code> · Auto-syncs on push to <code>' + esc(b.branch) + '</code>' +
             (b.last_synced_at ? ' · Last synced ' + esc(b.last_synced_at) : '') + '</p>' +
           errHtml +
           (docsHtml ? '<ul>' + docsHtml + '</ul>' : '<p class="muted" style="margin:0;">No synced Google Docs yet. Click Sync now to create them.</p>') +
@@ -406,24 +407,10 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
           btn.disabled = true;
           btn.textContent = 'Syncing...';
           try {
-            var remaining = undefined;
-            var totalSynced = 0;
-            while (true) {
-              var res = await fetch('/api/bridges/' + encodeURIComponent(id) + '/sync', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(remaining ? { groupIds: remaining } : {})
-              });
-              var result = await res.json();
-              if (!res.ok) throw new Error(result.error || 'Sync failed');
-              totalSynced += (result.syncedGroups || []).length;
-              if (!result.remainingGroupIds || result.remainingGroupIds.length === 0) {
-                showFlash('Sync complete (' + totalSynced + ' updated).', false);
-                break;
-              }
-              remaining = result.remainingGroupIds;
-              btn.textContent = 'Syncing (' + remaining.length + ' left)...';
-            }
+            var summary = await runBridgeSync(id, function (left) {
+              btn.textContent = 'Syncing (' + left + ' left)...';
+            });
+            showFlash('Sync complete (' + summary.totalSynced + ' updated).', false);
           } catch (err) {
             showFlash(err.message, true);
           } finally {
@@ -444,13 +431,37 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
       });
     }
 
+    async function runBridgeSync(id, onProgress) {
+      var remaining = undefined;
+      var totalSynced = 0;
+      var totalSkipped = 0;
+      while (true) {
+        var res = await fetch('/api/bridges/' + encodeURIComponent(id) + '/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(remaining ? { groupIds: remaining } : {})
+        });
+        var result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'Sync failed');
+        totalSynced += (result.syncedGroups || []).length;
+        totalSkipped += (result.skippedGroups || []).length;
+        if (!result.remainingGroupIds || result.remainingGroupIds.length === 0) {
+          return { totalSynced: totalSynced, totalSkipped: totalSkipped };
+        }
+        remaining = result.remainingGroupIds;
+        if (onProgress) onProgress(remaining.length);
+      }
+    }
+
     document.getElementById('bridge-form').onsubmit = async function (e) {
       e.preventDefault();
       var idx = document.getElementById('repo-select').value;
       var item = repoCatalog[Number(idx)];
       if (!item) { showFlash('Select a repository first.', true); return; }
       var btn = document.getElementById('create-btn');
+      var branch = document.getElementById('branch-input').value;
       btn.disabled = true;
+      btn.textContent = 'Creating bridge...';
       try {
         var res = await fetch('/api/bridges', {
           method: 'POST',
@@ -459,19 +470,27 @@ export async function handleDashboardPage(request: Request, env: Env): Promise<R
             installationId: item.installationId,
             repoOwner: item.owner,
             repoName: item.name,
-            branch: document.getElementById('branch-input').value,
+            branch: branch,
             manifestPath: document.getElementById('manifest-input').value,
             driveFolderName: document.getElementById('folder-input').value
           })
         });
         var data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to create bridge');
-        showFlash('Bridge created. Click Sync now to create your Google Docs.', false);
+        await loadBridges();
+        showFlash('Bridge created. Running initial sync...', false);
+        btn.textContent = 'Syncing...';
+        var summary = await runBridgeSync(data.bridge.id, function (left) {
+          btn.textContent = 'Syncing (' + left + ' left)...';
+          showFlash('Bridge created. Syncing Google Docs (' + left + ' remaining)...', false);
+        });
+        showFlash('Initial sync complete (' + summary.totalSynced + ' docs created). Future pushes to ' + branch + ' sync automatically.', false);
         await loadBridges();
       } catch (err) {
         showFlash(err.message, true);
       } finally {
         btn.disabled = false;
+        btn.textContent = 'Create bridge';
       }
     };
 
